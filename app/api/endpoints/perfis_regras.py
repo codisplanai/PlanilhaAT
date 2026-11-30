@@ -161,7 +161,7 @@ class MvaMemoryInput(BaseModel):
             if not re.fullmatch(r"\d{14}", fornecedor) or regime_dest not in ("SN","NORMAL") or not enquad or not motivo:
                 raise ValueError()
             for rate in (origem,destino,efetiva,reducao,xml_mva):
-                if rate is None and (rate is reducao or rate is xml_mva):
+                if rate is None:
                     continue
                 if type(rate) not in (int,float) or not math.isfinite(rate) or rate < 0:
                     raise ValueError()

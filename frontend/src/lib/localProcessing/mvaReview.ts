@@ -115,7 +115,7 @@ export function matchingMvaMemory(context: LocalProcessingContext, signature: st
     && (r.empresa_id===null||r.empresa_id===context.empresa.id) && r.assinatura===signature
     && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_inicio) && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_fim)
     && r.vigencia_inicio<=date && date<=r.vigencia_fim
-    && validMvaDecision({mva:r.mva,justificativa:r.justificativa}));
+    && typeof r.mva==='number' && validMvaDecision({mva:r.mva,justificativa:r.justificativa}));
 }
 export function resolveMvaMemory(context: LocalProcessingContext, signature: string|undefined, date: string): MvaMemoryRule|undefined {
   const rules=matchingMvaMemory(context,signature,date);
