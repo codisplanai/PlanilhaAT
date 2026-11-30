@@ -158,5 +158,5 @@ def test_datas_excel_formato_brasileiro_principal_e_fcp(tmp_path):
                 assert cell.value.date() == values[field]
                 assert cell.protection.locked
             assert sheet[f"D{row_idx}"].value == f"=B{row_idx}+1"
-        assert sheet.protection.sheet
+    assert result.worksheets[0].protection.sheet
     result.close()

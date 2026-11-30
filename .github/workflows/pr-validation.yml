@@ -149,6 +149,7 @@ jobs:
           tests/test_fcp_base_st_ipi.py
           tests/test_fcp_pipeline.py
           tests/test_cte_pipeline.py
+          tests/test_camada8_excel_formulas.py
 
       - name: Enforce zero-upload fiscal processing on release PRs
         if: github.base_ref == 'main'
