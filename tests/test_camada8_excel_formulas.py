@@ -128,3 +128,35 @@ def test_bloqueio_de_sobrescrita_acidental_de_formula(create_sample_excel_templa
     assert "Tentativa de sobrescrever fórmula na célula H4" in str(exc_info.value)
     # Garante que o arquivo de saída não foi gerado/corrompido
     assert not os.path.exists(output_path)
+
+def test_datas_excel_formato_brasileiro_principal_e_fcp(tmp_path):
+    template = tmp_path / "template.xlsx"
+    output = tmp_path / "output.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "NOVEMBRO"
+    for row in (4, 5):
+        for col in ("B", "C"):
+            ws[f"{col}{row}"].number_format = "m/d/yy"
+        ws[f"D{row}"] = f"=B{row}+1"
+    ws.protection.sheet = True
+    wb.save(template)
+    wb.close()
+    rows = [
+        {"data_entrada": date(2026, 11, 9), "data_emissao": date(2026, 11, 4)},
+        {"data_entrada": date(2026, 11, 16), "data_emissao": date(2026, 11, 13)},
+    ]
+    TemplateFiller.fill_template(str(template), {"start_row": 4, "columns": {"data_entrada": "B", "data_emissao": "C"}},
+                                 rows, str(output), fcp_rows=rows)
+    result = openpyxl.load_workbook(output)
+    assert len(result.worksheets) == 2
+    for sheet in result.worksheets:
+        for row_idx, values in enumerate(rows, start=4):
+            for col, field in (("B", "data_entrada"), ("C", "data_emissao")):
+                cell = sheet[f"{col}{row_idx}"]
+                assert cell.number_format == "dd/mm/yyyy"
+                assert cell.value.date() == values[field]
+                assert cell.protection.locked
+            assert sheet[f"D{row_idx}"].value == f"=B{row_idx}+1"
+    assert result.worksheets[0].protection.sheet
+    result.close()

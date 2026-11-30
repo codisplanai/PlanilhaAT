@@ -475,3 +475,28 @@ test('fillTemplateLocally sem fcpRows gera aba unica e competencia existente nao
     ['12-2025', '12-2025 FCP'],
   );
 });
+
+test('datas geradas usam formato brasileiro explícito, mantendo serial e proteção (principal e FCP)', async () => {
+  const rows = [
+    sampleMainRow({ data_entrada: '2026-11-09', data_emissao: '2026-11-04' }),
+    sampleMainRow({ data_entrada: '2026-11-16', data_emissao: '2026-11-13', numero_nota: '1002' }),
+  ];
+  const header = { razaoSocial: 'Teste', competencia: '11/2026', month: 11, year: 2026 };
+  const output = await fillTemplateLocally(loadAtTemplateBytes(), atTemplateDescriptor(), rows, header, rows);
+  const entries = await readZip(output);
+  const styles = parseXml(entries.get('xl/styles.xml')!, 'styles.xml');
+  const formats = Array.from(styles.getElementsByTagNameNS(XML_NS, 'numFmt'));
+  const xfs = Array.from(styles.getElementsByTagNameNS(XML_NS, 'cellXfs')[0].children);
+  for (const sheet of workbookSheets(entries).filter((s) => s.name === '11-2026' || s.name === '11-2026 FCP')) {
+    const doc = parseXml(entries.get(sheet.path)!, sheet.path);
+    for (const [ref, iso] of [['B4', '2026-11-09'], ['C4', '2026-11-04'], ['B5', '2026-11-16'], ['C5', '2026-11-13']]) {
+      const cell = Array.from(doc.getElementsByTagNameNS(XML_NS, 'c')).find((c) => c.getAttribute('r') === ref)!;
+      const style = xfs[Number(cell.getAttribute('s'))];
+      assert.equal(formats.find((fmt) => fmt.getAttribute('numFmtId') === style.getAttribute('numFmtId'))?.getAttribute('formatCode'), 'dd/mm/yyyy');
+      assert.equal(style.getAttribute('applyNumberFormat'), '1');
+      assert.equal(cell.getAttribute('t'), 'n');
+      assert.equal(Number(getCellValue(cell, [])), (Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 86400000);
+    }
+  }
+  assert.equal(workbookSheets(entries).filter((s) => s.name === '11-2026' || s.name === '11-2026 FCP').length, 2);
+});

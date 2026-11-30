@@ -126,6 +126,8 @@ class TemplateFiller:
                         cell.value = None
                     continue
                 cell.value = format_excel_value(field_name, raw_value, percentage_format)
+                if field_name in {"data_entrada", "data_emissao"}:
+                    cell.number_format = "dd/mm/yyyy"
                 written_cols.add(column_index)
 
         clearable_columns = [
