@@ -568,6 +568,64 @@ function clearResidualRows(
   }
 }
 
+// Excel's built-in short date format (14) depends on the viewer's locale.
+export function createBrazilianDateFormatter(entries: Map<string, Uint8Array>): (cell: Element) => void {
+  const raw = entries.get('xl/styles.xml');
+  // Minimal imported workbooks may not have a styles part; registered fiscal templates do.
+  if (!raw) return () => {};
+  const doc = parseXml(raw, 'styles.xml');
+  const root = doc.documentElement;
+  const cellXfs = doc.getElementsByTagNameNS(XML_NS, 'cellXfs')[0];
+  if (!cellXfs) return () => {};
+  let numFmts = doc.getElementsByTagNameNS(XML_NS, 'numFmts')[0];
+  if (!numFmts) {
+    numFmts = createSpreadsheetElement(doc, 'numFmts');
+    root.insertBefore(numFmts, root.children[0] ?? null);
+  }
+  const formats = Array.from(numFmts.getElementsByTagNameNS(XML_NS, 'numFmt'));
+  const code = 'dd/mm/yyyy';
+  let formatId = formats.find((fmt) => fmt.getAttribute('formatCode') === code
+    && Number(fmt.getAttribute('numFmtId')) >= 164)?.getAttribute('numFmtId');
+  if (!formatId) {
+    const occupied = new Set(formats.map((fmt) => Number(fmt.getAttribute('numFmtId'))));
+    for (const xf of Array.from(doc.getElementsByTagNameNS(XML_NS, 'xf'))) {
+      occupied.add(Number(xf.getAttribute('numFmtId')));
+    }
+    let id = 164;
+    while (occupied.has(id)) id++;
+    formatId = String(id);
+    const fmt = createSpreadsheetElement(doc, 'numFmt');
+    fmt.setAttribute('numFmtId', formatId);
+    fmt.setAttribute('formatCode', code);
+    numFmts.appendChild(fmt);
+    numFmts.setAttribute('count', String(formats.length + 1));
+  }
+  const originalStyles = Array.from(cellXfs.getElementsByTagNameNS(XML_NS, 'xf'));
+  const cache = new Map<string, string>();
+  return (cell: Element) => {
+    const originalId = cell.getAttribute('s') ?? '0';
+    let styleId = cache.get(originalId);
+    if (styleId === undefined) {
+      const source = originalStyles[Number(originalId)];
+      if (!source) throw new Error('Estilo de célula de data inválido no template.');
+      if (source.getAttribute('numFmtId') === formatId && source.getAttribute('applyNumberFormat') === '1') {
+        styleId = originalId;
+      } else {
+        // Clone the full style: never change shared styles, borders, alignment or protection.
+        const xf = source.cloneNode(true) as Element;
+        xf.setAttribute('numFmtId', formatId);
+        xf.setAttribute('applyNumberFormat', '1');
+        styleId = String(cellXfs.children.length);
+        cellXfs.appendChild(xf);
+        cellXfs.setAttribute('count', String(cellXfs.children.length));
+      }
+      cache.set(originalId, styleId);
+      entries.set('xl/styles.xml', serializeXml(doc));
+    }
+    cell.setAttribute('s', styleId);
+  };
+}
+
 function fillWorksheetDoc(params: {
   doc: XMLDocument;
   sharedStrings: string[];
@@ -577,8 +635,9 @@ function fillWorksheetDoc(params: {
   startRow: number;
   columnsMapping: Record<string, string>;
   percentageFormat: string;
+  formatDate: (cell: Element) => void;
 }): void {
-  const { doc, sharedStrings, rows, headerCell, header, startRow, columnsMapping, percentageFormat } = params;
+  const { doc, sharedStrings, rows, headerCell, header, startRow, columnsMapping, percentageFormat, formatDate } = params;
   const sheetData = doc.getElementsByTagNameNS(XML_NS, 'sheetData')[0];
   if (!sheetData) throw new Error('Template sem área de dados.');
 
@@ -607,7 +666,11 @@ function fillWorksheetDoc(params: {
         }
         continue;
       }
-      writeCell(doc, ensureCell(doc, row, cellRef(column, rowIndex)), field, value, percentageFormat);
+      const cell = ensureCell(doc, row, cellRef(column, rowIndex));
+      writeCell(doc, cell, field, value, percentageFormat);
+      if ((field === 'data_emissao' || field === 'data_entrada') && typeof value === 'string' && value) {
+        formatDate(cell);
+      }
       writtenColumns.add(column);
     }
   });
@@ -830,6 +893,7 @@ export async function fillTemplateLocally(
   }
 
   const sharedStrings = getSharedStrings(entries);
+  const formatDate = createBrazilianDateFormatter(entries);
   const mainDoc = parseXml(originalSheetBytes, selected.path);
   fillWorksheetDoc({
     doc: mainDoc,
@@ -840,6 +904,7 @@ export async function fillTemplateLocally(
     startRow,
     columnsMapping,
     percentageFormat,
+    formatDate,
   });
   entries.set(selected.path, serializeXml(mainDoc));
 
@@ -863,6 +928,7 @@ export async function fillTemplateLocally(
       startRow,
       columnsMapping,
       percentageFormat,
+      formatDate,
     });
     entries.set(fcpSheetPath, serializeXml(fcpDoc));
 
