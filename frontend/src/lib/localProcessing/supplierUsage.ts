@@ -1,4 +1,4 @@
-import type { ExtractedNote } from './domain';
+import type { ExtractedItem, ExtractedNote } from './domain';
 import type { LocalProcessingContext } from '../../types/localProcessing';
 
 type Company = LocalProcessingContext['empresa'];
@@ -19,9 +19,18 @@ export function supplierUsageRule(note: ExtractedNote, company: Company) {
   return company.fornecedores_uso_consumo?.find(item => digits(item.cnpj) === supplier);
 }
 
+export function supplierUsageItemMatches(rule: ReturnType<typeof supplierUsageRule>, item: Pick<ExtractedItem, 'ncm'>): boolean {
+  const filters = rule?.ncms ?? [];
+  if (!filters.length) return true;
+  const ncm = digits(item.ncm);
+  if (ncm.length !== 8) return false;
+  return filters.some(({ ncm: code }) => /^[0-9]{4}$/.test(code) ? ncm.startsWith(code) : /^[0-9]{8}$/.test(code) && ncm === code);
+}
+
 export function supplierUsageMode(note: ExtractedNote, company: Company, decisions?: Record<string, boolean>) {
   const rule = supplierUsageRule(note, company);
-  if (rule?.modo === 'automatico') return 'automatico';
+  if (!rule || !note.itens.some(item => supplierUsageItemMatches(rule, item))) return null;
+  if (rule.modo === 'automatico') return 'automatico';
   if (rule?.modo === 'confirmacao' && decisions?.[usageDecisionKey(note)] === true) return 'confirmado';
   return null;
 }

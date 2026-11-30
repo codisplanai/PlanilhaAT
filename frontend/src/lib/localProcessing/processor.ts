@@ -23,7 +23,7 @@ import {
   TAX_SUBSTITUTION_DESTINATIONS,
   normalizeDescription,
 } from './domain.ts';
-import { supplierUsageMode } from './supplierUsage.ts';
+import { supplierUsageMode, supplierUsageRule, supplierUsageItemMatches } from './supplierUsage.ts';
 import { calculateTax, roundCurrency } from './calculations.ts';
 import {
   buildFcpMetadata,
@@ -617,7 +617,7 @@ function consolidateNoteGroups(params: {
     const cfopDetails = [...new Set(group.cfopResolutions.map((item) => item.motivo).filter(Boolean))].sort();
 
     const metadadosExtras: JsonObject = {
-      ...(note.rawMetadata.fornecedor_uso_consumo ? { fornecedor_uso_consumo: note.rawMetadata.fornecedor_uso_consumo } : {}),
+      ...(note.rawMetadata.fornecedor_uso_consumo && Array.isArray(note.rawMetadata.fornecedor_uso_consumo_ncms) && group.items.some(item => (note.rawMetadata.fornecedor_uso_consumo_ncms as string[]).includes(item.ncm)) ? { fornecedor_uso_consumo: note.rawMetadata.fornecedor_uso_consumo } : {}),
       desdobramento: groups.size > 1,
       subitem_index: splitIndex,
       total_subitens_destino: group.items.length,
@@ -917,7 +917,8 @@ export async function processFiscalLocally(
     };
   }
   const pending = bonusPreAnalysis(
-    sources.notes.filter(note => !supplierUsageMode(note, context.empresa, request.usoConsumoDecisions)), periodoInicio, periodoFim, context.empresa.uf, context.empresa.cnpj, isSimplesCompany, referencedNfeKeys,
+    sources.notes, periodoInicio, periodoFim, context.empresa.uf, context.empresa.cnpj, isSimplesCompany, referencedNfeKeys,
+    (note, item) => Boolean(supplierUsageMode(note, context.empresa, request.usoConsumoDecisions) && supplierUsageItemMatches(supplierUsageRule(note, context.empresa), item)),
   );
   if (pending.length > 0 && !request.bonusDecisions) {
     if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';
@@ -988,6 +989,7 @@ export async function processFiscalLocally(
 
   for (const note of sources.notes) {
     const usageMode = supplierUsageMode(note, context.empresa, request.usoConsumoDecisions);
+    const usageRule = usageMode ? supplierUsageRule(note, context.empresa) : undefined;
     const cleanChave = cleanDigits(note.chaveAcesso);
     const isReferencedByCte = Boolean(cleanChave && referencedNfeKeys.has(cleanChave));
     if (isReferencedByCte && isNfeAvailableForCte(note)) {
@@ -1056,7 +1058,8 @@ export async function processFiscalLocally(
     const mvaColumn = mvaColumnForNote(note);
     if (usageMode) {
       note.rawMetadata.fornecedor_uso_consumo = usageMode;
-      diagnostic?.event('info', 'validacao', 'Fornecedor de uso e consumo: nota direcionada para DIFAL.', { numeroNota: note.numeroNota, modo: usageMode });
+      note.rawMetadata.fornecedor_uso_consumo_ncms = [...new Set(note.itens.filter(item => supplierUsageItemMatches(usageRule, item)).map(item => item.ncm))];
+      diagnostic?.event('info', 'validacao', 'Fornecedor de uso e consumo: itens elegíveis direcionados para DIFAL.', { numeroNota: note.numeroNota, modo: usageMode, ncms: note.rawMetadata.fornecedor_uso_consumo_ncms });
     }
     const groups = new Map<string, Group>();
     let classifiedItems = 0;
@@ -1071,10 +1074,11 @@ export async function processFiscalLocally(
       const cfopResolution = resolveCfop(context, item);
       let destination = cfopResolution.destino as TipoPlanilha | null;
 
-      if (usageMode || isUsoConsumoAtivo(item.cfop)) destination = 'difal';
+      const forceUsageItem = Boolean(usageMode && supplierUsageItemMatches(usageRule, item));
+      if (forceUsageItem || isUsoConsumoAtivo(item.cfop)) destination = 'difal';
 
       const suffix = cleanDigits(item.cfop).slice(-3);
-      if (!usageMode && BONUS_SUFFIXES.has(suffix) && request.bonusDecisions) {
+      if (!forceUsageItem && BONUS_SUFFIXES.has(suffix) && request.bonusDecisions) {
         const decision = request.bonusDecisions[note.chaveAcesso]
           ?? request.bonusDecisions[String(note.numeroNota)];
         if (decision === true && isIndustryCompany) {

@@ -18,6 +18,7 @@ import {
   PARTIAL_DESTINATIONS,
   TAX_SUBSTITUTION_DESTINATIONS,
 } from './domain.ts';
+import { supplierUsageRule, supplierUsageItemMatches } from './supplierUsage.ts';
 import { calculateTax, roundCurrency } from './calculations.ts';
 import {
   buildFcpMetadata,
@@ -144,6 +145,7 @@ export function evaluateNfeForCte(params: {
   let countDifal = 0;
   let hasOtherOrExcluded = false;
 
+  const usageRule = forceUsoConsumo ? supplierUsageRule(note, context.empresa) : undefined;
   for (const originalItem of note.itens) {
     const item = { ...originalItem };
     const pesoRateio = item.vTotal + (incluiStNoPeso ? Math.max(0, originalItem.vIcmsSt ?? 0) : 0);
@@ -155,10 +157,11 @@ export function evaluateNfeForCte(params: {
 
     const cfopResolution = resolveCfop(context, item);
     let destination = cfopResolution.destino as TipoPlanilha | null;
-    if (forceUsoConsumo || isUsoConsumoAtivo(item.cfop)) destination = 'difal';
+    const forceUsageItem = Boolean(forceUsoConsumo && supplierUsageItemMatches(usageRule, item));
+    if (forceUsageItem || isUsoConsumoAtivo(item.cfop)) destination = 'difal';
 
     const suffix = cleanDigits(item.cfop).slice(-3);
-    if (!forceUsoConsumo && BONUS_SUFFIXES.has(suffix) && bonusDecisions) {
+    if (!forceUsageItem && BONUS_SUFFIXES.has(suffix) && bonusDecisions) {
       const decision = bonusDecisions[note.chaveAcesso] ?? bonusDecisions[String(note.numeroNota)];
       if (decision === true && isIndustryCompany) {
         hasOtherOrExcluded = true;

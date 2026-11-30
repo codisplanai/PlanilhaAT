@@ -26,10 +26,35 @@ def clean_atividade(v: Optional[str]) -> Optional[str]:
         raise ValueError("Atividade inválida (use 'comercio' ou 'industria')")
     return clean
 
+class NcmFornecedorUsoConsumo(BaseModel):
+    ncm: str
+    descricao: str = Field("", max_length=255)
+
+    @validator("ncm", pre=True)
+    def validar_ncm(cls, value):
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}|[0-9]{8}", value.strip()):
+            raise ValueError("NCM deve conter exatamente 4 ou 8 dígitos")
+        return value.strip()
+
+    @validator("descricao")
+    def limpar_descricao(cls, value):
+        return value.strip()
+
+    class Config:
+        extra = "forbid"
+
+
 class FornecedorUsoConsumo(BaseModel):
     cnpj: str
     nome: str = Field("", max_length=255)
     modo: Literal["confirmacao", "automatico"] = "confirmacao"
+    ncms: List[NcmFornecedorUsoConsumo] = Field(default_factory=list, max_items=500)
+
+    @validator("ncms")
+    def validar_ncms(cls, value):
+        if len({item.ncm for item in value}) != len(value):
+            raise ValueError("NCM duplicado no fornecedor")
+        return value
 
     @validator("cnpj")
     def validar_cnpj(cls, value):
