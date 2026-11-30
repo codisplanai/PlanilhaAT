@@ -107,17 +107,22 @@ export function mvaMemorySignature(params: {
     context.empresa.optante_simples_nacional?'SN':'NORMAL']);
   return signature.length<=2000?signature:undefined;
 }
-export function matchingMvaMemory(context: LocalProcessingContext, signature: string|undefined, date: string): MvaMemoryRule[] {
+export function matchingMvaMemory(context: LocalProcessingContext, signature: string|undefined, date: string, includeExpired=false): MvaMemoryRule[] {
   if (!signature || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
   const rules=context.perfil.configuracoes_extras.memoria_fiscal_mva;
   if (!Array.isArray(rules)) return [];
   return rules.filter(r=>r && r.ativo===true && r.perfil_id===context.perfil.id
     && (r.empresa_id===null||r.empresa_id===context.empresa.id) && r.assinatura===signature
     && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_inicio) && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_fim)
-    && r.vigencia_inicio<=date && date<=r.vigencia_fim
+    && (includeExpired ? r.vigencia_inicio<=date : (r.vigencia_inicio<=date && date<=r.vigencia_fim))
     && typeof r.mva==='number' && validMvaDecision({mva:r.mva,justificativa:r.justificativa}));
 }
 export function resolveMvaMemory(context: LocalProcessingContext, signature: string|undefined, date: string): MvaMemoryRule|undefined {
+  // Conditional Anexo cases, absent tables and PMPF require fresh review even
+  // with a remembered decision. Only missing NCM is eligible for auto-reuse.
+  if (!signature) return undefined;
+  const parts: unknown = JSON.parse(signature);
+  if (!Array.isArray(parts) || typeof parts[14]!=='string' || !/^MVA pendente: NCM \d{8} não encontrado no Anexo 1 carregado no sistema\.$/.test(parts[14])) return undefined;
   const rules=matchingMvaMemory(context,signature,date);
   // Any different active percentage is a conflict, including company vs profile.
   return rules.length && new Set(rules.map(r=>r.mva)).size===1 ? rules[0] : undefined;

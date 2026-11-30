@@ -1293,7 +1293,7 @@ export async function processFiscalLocally(
                 assinaturaMemoria: signature, dataEmissao: note.dataEmissao.slice(0,10),
                 suggestions: [...autopecasMvaSuggestions(context,note,item,mvaColumn,originalAOri),
                   ...beverageMvaSuggestions(context,item,mvaColumn,originalAOri),
-                  ...matchingMvaMemory(context,signature,note.dataEmissao.slice(0,10)).map(r=>({label:'Memória fiscal (conferir): '+r.justificativa,value:r.mva}))],
+                  ...matchingMvaMemory(context,signature,note.dataEmissao.slice(0,10),true).map(r=>({label:'Memória fiscal '+(r.vigencia_fim<note.dataEmissao.slice(0,10)?'(vencida; conferir)':'(conferir)')+': '+r.justificativa,value:r.mva}))],
               });
               continue;
             }
@@ -1323,9 +1323,9 @@ export async function processFiscalLocally(
           } else if (decision && decision.mva !== null) {
             itemMva = manualMvaEngineValue(decision.mva);
             mvaPolicySource = memory ? 'memoria_fiscal:'+memory.id+' — '+memory.justificativa : 'manual: ' + decision.justificativa.trim();
-            diagnostic?.event('info','validacao','MVA confirmada pelo analista.',{
+            diagnostic?.event('info','validacao',memory?'MVA aplicada pela memória fiscal.':'MVA confirmada pelo analista.',{
               numeroNota: note.numeroNota, itemNumero: item.itemNumero, mva: decision.mva,
-              justificativa: decision.justificativa.trim(),
+              justificativa: decision.justificativa.trim(), regraMemoriaId: memory?.id ?? null,
             });
           }
         }

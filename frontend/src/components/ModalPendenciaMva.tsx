@@ -129,7 +129,7 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
       </div>
       {remembered.length>0&&<div className="rounded-lg border border-blue-200 p-3 space-y-2 text-sm">
         <p className="font-semibold">Salvar {remembered.length} decisões na memória fiscal</p>
-        <p>Somente correspondências exatas e vigentes poderão ser reutilizadas. O escopo de perfil exige Administrador ou Contador Sênior.</p>
+        <p>Somente NCM ausente do Anexo com correspondência exata e vigência poderá ser reutilizado automaticamente. Casos condicionais e outras bases exigem nova conferência. O escopo de perfil exige Administrador ou Contador Sênior.</p>
         <label className="block">Escopo<select className={fieldClass} value={scope} disabled={isProcessing} onChange={e=>setScope(e.target.value==='perfil'?'perfil':'empresa')}><option value="empresa">Somente esta empresa</option><option value="perfil">Todas as empresas deste perfil</option></select></label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2"><label>Vigência inicial<input type="date" className={fieldClass} value={start} disabled={isProcessing} onChange={e=>setStart(e.target.value)}/></label><label>Vigência final<input type="date" className={fieldClass} value={end} min={start} disabled={isProcessing} onChange={e=>setEnd(e.target.value)}/></label></div>
       </div>}

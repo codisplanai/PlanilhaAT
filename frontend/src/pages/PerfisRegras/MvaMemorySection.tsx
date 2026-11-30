@@ -13,7 +13,7 @@ export function MvaMemorySection({perfil}:{perfil:PerfilRegras}){
   const rules=perfil.configuracoes_extras.memoria_fiscal_mva??[];
   return <details className="rounded-xl border border-slate-200 bg-white p-4">
     <summary className="cursor-pointer font-semibold">Memória fiscal de MVA · {rules.filter(r=>r.ativo).length} regras ativas</summary>
-    <p className="mt-2 text-sm text-slate-600">Decisões explícitas por descrição e contexto fiscal. Regras vencidas ou conflitantes não são aplicadas automaticamente. A desativação preserva o histórico.</p>
+    <p className="mt-2 text-sm text-slate-600">Decisões explícitas por descrição e contexto fiscal. Regras vencidas, conflitantes ou condicionais não são aplicadas automaticamente. A desativação preserva o histórico.</p>
     {error&&<p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     {rules.length===0&&<p className="mt-3 text-sm text-slate-500">Nenhuma decisão salva.</p>}
     <div className="mt-3 max-h-[50dvh] space-y-2 overflow-auto">
