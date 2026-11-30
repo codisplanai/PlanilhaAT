@@ -487,6 +487,7 @@ class SpedFiscalExtractor:
                     v_icms=vl_icms,
                     origem_mercadoria=origem_mercadoria,
                     csosn=csosn,
+                    cst_sped=cst_icms,
                     v_desc=vl_desc,
                 ))
 

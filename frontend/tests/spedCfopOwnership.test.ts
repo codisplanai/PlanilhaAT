@@ -163,3 +163,15 @@ test('múltiplos arquivos SPED bloqueiam se um deles estiver fora do período da
     /sped_set\.txt/,
   );
 });
+
+
+test('NCM contábil divergente com valor único preserva CFOP e CST do C170 e NCM do XML', () => {
+  const spedNote = parseSped(spedText('2403','22089000'), 'sped09.txt').notes[0];
+  spedNote.itens[0].cstIcms = '060';
+  const xmlNote = parseNfeXml(xmlText('22060090','6101'), 'anon.xml');
+  enrichSpedWithXml(spedNote, xmlNote);
+  assert.equal(spedNote.itens[0].cfop, '2403');
+  assert.equal(spedNote.itens[0].ncm, '22060090');
+  assert.equal(spedNote.itens[0].cstSped, '060');
+  assert.equal(spedNote.rawMetadata.cfop_origem, 'sped_c170_por_item');
+});

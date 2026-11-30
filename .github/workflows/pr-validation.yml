@@ -146,6 +146,9 @@ jobs:
           tests/test_fornecedores_uso_consumo.py
           tests/test_pipeline_multi_planilha.py
           tests/test_controle_imposto_pago_entrada.py
+          tests/test_fcp_base_st_ipi.py
+          tests/test_fcp_pipeline.py
+          tests/test_cte_pipeline.py
 
       - name: Enforce zero-upload fiscal processing on release PRs
         if: github.base_ref == 'main'
