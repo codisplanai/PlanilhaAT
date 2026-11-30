@@ -37,6 +37,7 @@ from app.services.pipeline_analysis import (
 )
 from app.services.pipeline_helpers import is_cfop_uso_consumo_ativo
 from app.services.rules_engine.mva_resolver import MvaResolver
+from app.services.rules_engine.supplier_usage import supplier_usage_rule, supplier_usage_item_matches
 from app.services.rules_engine.parcial_decision import DESTINOS_PARCIAL
 from app.services.rules_engine.st_tributaria_exclusion import should_exclude_st_item_from_tributaria
 from app.services.rules_engine.revenda_antecipacao_policy import RevendaAntecipacaoTributariaPolicy
@@ -146,6 +147,7 @@ def avaliar_nfe_para_cte(
     count_difal = 0
     has_other_or_excluded = False
 
+    usage_rule = supplier_usage_rule(nf_data, empresa) if force_uso_consumo else None
     for orig_item in nf_data.itens:
         item = orig_item.copy(deep=True)
         peso_rateio = item.v_total + (max(Decimal("0"), orig_item.v_icms_st) if inclui_st_no_peso else Decimal("0"))
@@ -162,11 +164,12 @@ def avaliar_nfe_para_cte(
             cfop_original=item.cfop,
         )
         destino_item = resolucao_cfop.destino
-        if force_uso_consumo or is_cfop_uso_consumo_ativo(item.cfop):
+        force_usage_item = bool(force_uso_consumo and supplier_usage_item_matches(usage_rule, item))
+        if force_usage_item or is_cfop_uso_consumo_ativo(item.cfop):
             destino_item = DIFAL
 
         sufixo_item = _clean_digits(item.cfop)[-3:]
-        if not force_uso_consumo and sufixo_item in CFOP_SUFFIXES_REQUIRING_DESTINATION and decisoes_bonificacao is not None:
+        if not force_usage_item and sufixo_item in CFOP_SUFFIXES_REQUIRING_DESTINATION and decisoes_bonificacao is not None:
             is_revenda = None
             if nf_data.chave_acesso and nf_data.chave_acesso in decisoes_bonificacao:
                 is_revenda = decisoes_bonificacao[nf_data.chave_acesso]

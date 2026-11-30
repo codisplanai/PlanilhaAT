@@ -21,7 +21,7 @@ from app.services.rules_engine.aliquota_resolver import AliquotaResolver, Resolu
 from app.services.rules_engine.cfop_resolver import CfopResolver, ResolucaoCfop
 from app.services.rules_engine.interstate_rate_resolver import InterstateRateResolver
 from app.services.rules_engine.mva_resolver import MvaResolver
-from app.services.rules_engine.supplier_usage import supplier_usage_mode, supplier_usage_pending
+from app.services.rules_engine.supplier_usage import supplier_usage_mode, supplier_usage_pending, supplier_usage_rule, supplier_usage_item_matches
 from app.services.rules_engine.revenda_antecipacao_policy import RevendaAntecipacaoTributariaPolicy
 from app.services.rules_engine.st_tributaria_exclusion import (
     should_exclude_st_item_from_tributaria,
@@ -272,6 +272,7 @@ class ProcessingPipelineService:
 
             for filename, nf_data in raw_nfs:
                 usage_mode = supplier_usage_mode(nf_data, empresa, decisoes_uso_consumo)
+                usage_rule = supplier_usage_rule(nf_data, empresa) if usage_mode else None
                 clean_chave = re.sub(r"\D", "", nf_data.chave_acesso or "")
                 is_referenced_by_cte = bool(
                     clean_chave and clean_chave in referenced_nfe_chaves
@@ -305,6 +306,7 @@ class ProcessingPipelineService:
                 retroativa, motivo_fora_periodo = eligibilidade
                 if usage_mode:
                     nf_data.raw_metadata['fornecedor_uso_consumo'] = usage_mode
+                    nf_data.raw_metadata['fornecedor_uso_consumo_ncms'] = sorted({item.ncm for item in nf_data.itens if supplier_usage_item_matches(usage_rule, item)})
 
                 (
                     data_entrada_resolvida,
@@ -362,11 +364,12 @@ class ProcessingPipelineService:
                     )
                     destino_item = resolucao_cfop.destino
 
-                    if usage_mode or is_cfop_uso_consumo_ativo(item.cfop):
+                    force_usage_item = bool(usage_mode and supplier_usage_item_matches(usage_rule, item))
+                    if force_usage_item or is_cfop_uso_consumo_ativo(item.cfop):
                         destino_item = DIFAL
 
                     sufixo_item = re.sub(r"\D", "", item.cfop or "")[-3:]
-                    if not usage_mode and sufixo_item in CFOP_SUFFIXES_REQUIRING_DESTINATION and decisoes_bonificacao is not None:
+                    if not force_usage_item and sufixo_item in CFOP_SUFFIXES_REQUIRING_DESTINATION and decisoes_bonificacao is not None:
                         is_revenda = None
                         if nf_data.chave_acesso and nf_data.chave_acesso in decisoes_bonificacao:
                             is_revenda = decisoes_bonificacao[nf_data.chave_acesso]
@@ -1434,7 +1437,7 @@ class ProcessingPipelineService:
                 credito=calc_result.credito,
                 valor_devido=calc_result.valor_devido,
                 metadados_extras={
-                    **({"fornecedor_uso_consumo": nf_data.raw_metadata["fornecedor_uso_consumo"]} if nf_data.raw_metadata.get("fornecedor_uso_consumo") else {}),
+                    **({"fornecedor_uso_consumo": nf_data.raw_metadata["fornecedor_uso_consumo"]} if nf_data.raw_metadata.get("fornecedor_uso_consumo") and any(it.ncm in nf_data.raw_metadata.get("fornecedor_uso_consumo_ncms", []) for it in itens_objs) else {}),
                     "desdobramento": len(grupos) > 1,
                     "subitem_index": split_index,
                     "total_subitens_destino": len(itens_objs),

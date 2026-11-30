@@ -165,6 +165,7 @@ export function useEmpresasPage() {
     setErrorMessage(null);
     const fornecedores = fornecedoresUsoConsumo.map(item => ({
       ...item, cnpj: item.cnpj.replace(/\D/g, ''), nome: item.nome.trim(),
+      ncms: (item.ncms ?? []).map(n => ({ ncm: n.ncm.trim(), descricao: (n.descricao ?? '').trim() })),
     }));
     if (fornecedores.some(item => item.cnpj.length !== 14)) {
       setErrorMessage('Informe o CNPJ completo de cada fornecedor de uso e consumo.');
@@ -172,6 +173,14 @@ export function useEmpresasPage() {
     }
     if (new Set(fornecedores.map(item => item.cnpj)).size !== fornecedores.length) {
       setErrorMessage('Não é permitido cadastrar o mesmo fornecedor duas vezes.');
+      return;
+    }
+    if (fornecedores.some(item => item.ncms.some(n => !/^(?:[0-9]{4}|[0-9]{8})$/.test(n.ncm)))) {
+      setErrorMessage('Informe NCMs de exatamente 4 ou 8 dígitos ou remova os campos vazios.');
+      return;
+    }
+    if (fornecedores.some(item => new Set(item.ncms.map(n => n.ncm)).size !== item.ncms.length)) {
+      setErrorMessage('Não é permitido repetir o mesmo NCM em um fornecedor.');
       return;
     }
     const payload: EmpresaCreate = {

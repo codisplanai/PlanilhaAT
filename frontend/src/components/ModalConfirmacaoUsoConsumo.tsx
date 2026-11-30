@@ -17,7 +17,7 @@ export function ModalConfirmacaoUsoConsumo({ notas, xmlFiles, onClose, onConfirm
   const [decisions, setDecisions] = useState<Record<string, boolean>>({});
   const complete = notas.every(note => typeof decisions[note.key] === 'boolean');
   return <Modal isOpen onClose={onClose} maxWidth="2xl" title="Confirmar uso e consumo"
-    subtitle="Decida a destinação de cada nota. Confirmar encaminha todos os itens para DIFAL; manter regras originais retoma a classificação fiscal normal.">
+    subtitle="Confirme somente os itens elegíveis de cada nota. Os demais continuam no fluxo fiscal original.">
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" variant="outline" disabled={isProcessing}
@@ -28,14 +28,17 @@ export function ModalConfirmacaoUsoConsumo({ notas, xmlFiles, onClose, onConfirm
       {notas.map(note => <div key={note.key} className="rounded-xl border border-slate-200 p-4 space-y-3">
         <div className="flex flex-wrap justify-between gap-2">
           <div><p className="font-semibold text-sm">{note.fornecedor || 'Fornecedor'} · NF-e {note.numeroNota}/{note.serie}</p>
-            <p className="text-xs text-slate-500">{formatCNPJ(note.cnpj)} · {note.quantidadeItens} itens · {formatCurrency(note.valorTotal)}</p></div>
+            <p className="text-xs text-slate-500">{formatCNPJ(note.cnpj)} · {note.quantidadeItens} de {note.quantidadeItensNota ?? note.quantidadeItens} itens elegíveis · Total NF-e {formatCurrency(note.valorTotal)}</p></div>
           <DanfeButton chaveAcesso={note.chaveAcesso} numeroNota={note.numeroNota} xmlFiles={xmlFiles} />
         </div>
         <p className="break-all font-mono text-xs text-slate-600">{note.chaveAcesso}</p>
+        {!!note.itens?.length && <div className="max-h-40 overflow-y-auto rounded bg-slate-50 p-2 text-xs space-y-1">
+          {note.itens.map((item, i) => <p key={i}><span className="font-mono font-semibold">{item.ncm || 'Sem NCM'}</span> · {item.descricao || 'Sem descrição'}</p>)}
+        </div>}
         <fieldset className="flex flex-col sm:flex-row gap-3" disabled={isProcessing}>
           <legend className="sr-only">Destinação da NF-e {note.numeroNota}</legend>
           <label className="flex items-center gap-2 text-sm"><input type="radio" name={note.key} checked={decisions[note.key] === true}
-            onChange={() => setDecisions(prev => ({ ...prev, [note.key]: true }))} /> Confirmar DIFAL</label>
+            onChange={() => setDecisions(prev => ({ ...prev, [note.key]: true }))} /> Confirmar itens elegíveis para DIFAL</label>
           <label className="flex items-center gap-2 text-sm"><input type="radio" name={note.key} checked={decisions[note.key] === false}
             onChange={() => setDecisions(prev => ({ ...prev, [note.key]: false }))} /> Manter regras originais</label>
         </fieldset>

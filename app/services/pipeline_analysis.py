@@ -11,7 +11,7 @@ from app.services.extraction.base import (
     ExtractedNFData,
     extrair_numero_serie_chave_nfe,
 )
-from app.services.rules_engine.supplier_usage import supplier_usage_mode, supplier_usage_pending
+from app.services.rules_engine.supplier_usage import supplier_usage_mode, supplier_usage_pending, supplier_usage_rule, supplier_usage_item_matches
 from app.services.pipeline_helpers import aceita_difal_retroativa, is_emissao_propria
 from app.services.validation.sanity_checker import SanityChecker
 
@@ -73,10 +73,9 @@ class PipelinePreAnalyzer:
         pending_ctes = cls.detect_missing_cte_nfes(ctes_list, notes, empresa, solicitacao)
         eligible_notes = cls._eligible_notes(notes, empresa, solicitacao, referenced_chaves)
         usage_pending = supplier_usage_pending(eligible_notes, empresa, decisoes_uso_consumo)
-        pending = cls.detect_destination_decisions([
-            (filename, note) for filename, note in eligible_notes
-            if not supplier_usage_mode(note, empresa, decisoes_uso_consumo)
-        ])
+        pending = cls.detect_destination_decisions(
+            eligible_notes, empresa, decisoes_uso_consumo,
+        )
         return {
             "requer_decisao": bool(pending or pending_ctes or usage_pending),
             "notas_uso_consumo": usage_pending,
@@ -191,14 +190,19 @@ class PipelinePreAnalyzer:
     @staticmethod
     def detect_destination_decisions(
         notes: List[Tuple[str, ExtractedNFData]],
+        empresa=None,
+        decisoes_uso_consumo=None,
     ) -> List[Dict[str, Any]]:
         pending: List[Dict[str, Any]] = []
         for _filename, note in notes:
+            usage_mode = supplier_usage_mode(note, empresa, decisoes_uso_consumo) if empresa is not None else None
+            usage_rule = supplier_usage_rule(note, empresa) if usage_mode else None
             bonus_items = [
                 item
                 for item in note.itens
                 if re.sub(r"\D", "", item.cfop or "")[-3:]
                 in CFOP_SUFFIXES_REQUIRING_DESTINATION
+                and not (usage_mode and supplier_usage_item_matches(usage_rule, item))
             ]
             if not bonus_items:
                 continue

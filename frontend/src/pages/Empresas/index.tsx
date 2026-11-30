@@ -471,7 +471,7 @@ export const EmpresasPage: React.FC = () => {
             <summary className="cursor-pointer font-semibold text-sm text-slate-800">
               Fornecedores de uso e consumo ({fornecedoresUsoConsumo.length})
             </summary>
-            <p className="mt-2 text-xs text-slate-500">CNPJs exclusivos desta empresa. Direcionam os itens de NF-e interestadual para DIFAL.</p>
+            <p className="mt-2 text-xs text-slate-500">CNPJs exclusivos desta empresa. Direcionam para DIFAL os itens de NF-e interestadual que correspondem aos NCMs cadastrados (ou todos, se não houver filtro).</p>
             <div className="mt-3 space-y-3">
               {fornecedoresUsoConsumo.map((item, index) => (
                 <div key={index} className="rounded-lg border border-slate-200 p-3 space-y-2">
@@ -487,6 +487,21 @@ export const EmpresasPage: React.FC = () => {
                       <option value="automatico">Direcionar automaticamente</option>
                     </select>
                   </label>
+                  <div className="rounded-lg bg-slate-50 p-3 space-y-2">
+                    <p className="text-sm font-semibold">NCMs de uso e consumo ({item.ncms?.length ?? 0})</p>
+                    <p className="text-xs text-slate-600">4 dígitos = prefixo; 8 dígitos = código exato. Sem NCM, todos os itens do fornecedor são elegíveis.</p>
+                    {(item.ncms ?? []).map((entry, ncmIndex) => (
+                      <div key={ncmIndex} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+                        <Input label="NCM (4 ou 8 dígitos)" value={entry.ncm} maxLength={8} inputMode="numeric"
+                          onChange={e => setFornecedoresUsoConsumo(prev => prev.map((v, i) => i === index ? { ...v, ncms: (v.ncms ?? []).map((n, j) => j === ncmIndex ? { ...n, ncm: e.target.value.replace(/\D/g, '').slice(0, 8) } : n) } : v))} />
+                        <Input label="Descrição (opcional)" value={entry.descricao ?? ''} maxLength={255}
+                          onChange={e => setFornecedoresUsoConsumo(prev => prev.map((v, i) => i === index ? { ...v, ncms: (v.ncms ?? []).map((n, j) => j === ncmIndex ? { ...n, descricao: e.target.value } : n) } : v))} />
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setFornecedoresUsoConsumo(prev => prev.map((v, i) => i === index ? { ...v, ncms: (v.ncms ?? []).filter((_, j) => j !== ncmIndex) } : v))}>Remover NCM</Button>
+                      </div>
+                    ))}
+                    <Button type="button" size="sm" variant="outline" disabled={(item.ncms?.length ?? 0) >= 500}
+                      onClick={() => setFornecedoresUsoConsumo(prev => prev.map((v, i) => i === index ? { ...v, ncms: [...(v.ncms ?? []), { ncm: '', descricao: '' }] } : v))}>+ Adicionar NCM</Button>
+                  </div>
                   <Button type="button" size="sm" variant="ghost" onClick={() => setFornecedoresUsoConsumo(prev => prev.filter((_, i) => i !== index))}>
                     Remover fornecedor
                   </Button>

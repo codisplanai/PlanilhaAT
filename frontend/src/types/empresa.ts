@@ -9,10 +9,16 @@ export interface TermoAcordo {
 
 export type AtividadeEmpresa = 'comercio' | 'industria';
 
+export interface NcmFornecedorUsoConsumo {
+  ncm: string;
+  descricao?: string;
+}
+
 export interface FornecedorUsoConsumo {
   cnpj: string;
   nome: string;
   modo: 'confirmacao' | 'automatico';
+  ncms?: NcmFornecedorUsoConsumo[];
 }
 
 export interface Empresa {

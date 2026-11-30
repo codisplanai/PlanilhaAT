@@ -1,4 +1,4 @@
-import { supplierUsageMode, supplierUsageRule, usageDecisionKey } from './supplierUsage.ts';
+import { supplierUsageMode, supplierUsageRule, supplierUsageItemMatches, usageDecisionKey } from './supplierUsage.ts';
 import type { UsoConsumoPending } from '../../types/localProcessing';
 import type { LocalProcessingRequest } from '../../types/localProcessing';
 import type {
@@ -161,7 +161,9 @@ export function usoConsumoPreAnalysis(
   const pending: UsoConsumoPending[] = [];
   for (const note of notes) {
     const rule = supplierUsageRule(note, context.empresa);
-    if (rule?.modo !== 'confirmacao' || note.itens.length === 0) continue;
+    if (rule?.modo !== 'confirmacao') continue;
+    const matched = note.itens.filter(item => supplierUsageItemMatches(rule, item));
+    if (!matched.length) continue;
     if (!withinPeriod(note, start, end)
       && !acceptsRetroactiveDifal(note, start, Boolean(context.empresa.optante_simples_nacional))
       && !referencedKeys.has(cleanDigits(note.chaveAcesso))) continue;
@@ -169,7 +171,8 @@ export function usoConsumoPreAnalysis(
     if (typeof decisions?.[key] === 'boolean') continue;
     pending.push({ key, chaveAcesso: note.chaveAcesso, numeroNota: note.numeroNota, serie: note.serie,
       cnpj: note.cnpjEmitente, fornecedor: rule.nome || String(note.rawMetadata.emit_nome ?? ''),
-      quantidadeItens: note.itens.length, valorTotal: note.vTotalNota });
+      quantidadeItens: matched.length, quantidadeItensNota: note.itens.length, valorTotal: note.vTotalNota,
+      itens: matched.map(item => ({ ncm: item.ncm, descricao: item.descricao })) });
   }
   return pending;
 }
@@ -182,13 +185,14 @@ export function bonusPreAnalysis(
   companyCnpj?: string,
   isSimples = false,
   referencedNfeKeys?: ReadonlySet<string>,
+  skipItem?: (note: ExtractedNote, item: ExtractedNote['itens'][number]) => boolean,
 ): NotaBonificacaoPendencia[] {
   const pending: NotaBonificacaoPendencia[] = [];
   for (const note of notes) {
     if (isOwnEmissionNote(note, companyCnpj) || isSameUfNote(note, companyUf)) continue;
     const referenced = Boolean(referencedNfeKeys?.has(cleanDigits(note.chaveAcesso)));
     if (!withinPeriod(note, start, end) && !acceptsRetroactiveDifal(note, start, isSimples) && !referenced) continue;
-    const bonus = note.itens.filter((item) => BONUS_SUFFIXES.has(cleanDigits(item.cfop).slice(-3)));
+    const bonus = note.itens.filter((item) => BONUS_SUFFIXES.has(cleanDigits(item.cfop).slice(-3)) && !skipItem?.(note, item));
     if (bonus.length === 0) continue;
     const total = bonus.reduce((sum, item) => sum + item.vTotal, 0);
     const hasCredit = note.vIcmsNota > 0 || bonus.some((item) => item.vIcms > 0 || (item.baseCalculo > 0 && item.aOri > 0));
@@ -239,7 +243,8 @@ export function convenio5291PreAnalysis(
     const retroactive = !withinPeriod(note, start, end)
       && acceptsRetroactiveDifal(note, start, Boolean(context.empresa.optante_simples_nacional));
     if (!withinPeriod(note, start, end) && !retroactive) continue;
-    const forceUsage = Boolean(supplierUsageMode(note, context.empresa, usageDecisions));
+    const usageMode = supplierUsageMode(note, context.empresa, usageDecisions);
+    const usageRule = usageMode ? supplierUsageRule(note, context.empresa) : undefined;
     const auxiliaryCfop = note.origemExtracao !== 'sped' ? matchEntryCfop(note, entryRecords) : null;
 
     for (const originalItem of note.itens) {
@@ -248,6 +253,7 @@ export function convenio5291PreAnalysis(
 
       const cfopResolution = resolveCfop(context, item);
       let destination = cfopResolution.destino as TipoPlanilha | null;
+      const forceUsage = Boolean(usageMode && supplierUsageItemMatches(usageRule, item));
       if (forceUsage || isUsoConsumoAtivo(item.cfop)) destination = 'difal';
 
       const suffix = cleanDigits(item.cfop).slice(-3);

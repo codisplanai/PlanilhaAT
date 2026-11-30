@@ -40,3 +40,30 @@ test('Fornecedor cadastrado não redireciona operação interna', async () => {
     /Nenhuma NF-e válida para apuração interestadual/,
   );
 });
+
+
+test('Filtro de NCM mantém os itens não correspondentes no fluxo normal', async () => {
+  const ctx = buildContext();
+  const first = xmlNfe('123', key, '500.00', '2026-01-15', '6102');
+  const det = first.match(/<det nItem="1">[\s\S]*?<\/det>/)?.[0];
+  assert.ok(det);
+  const mixed = first.replace('<vNF>500.00</vNF>', '<vNF>1000.00</vNF>')
+    .replace('<vProd>500.00</vProd><vBC>500.00</vBC>', '<vProd>1000.00</vProd><vBC>1000.00</vBC>')
+    .replace('</infNFe>', det.replace('nItem="1"', 'nItem="2"').replace('21069090', '73181500') + '</infNFe>');
+  const mixedInput = { xmls: [['mixed.xml', mixed]] as Array<[string, string]> };
+  const rule = { cnpj: '98765432000180', nome: '', modo: 'automatico' as const, ncms: [{ ncm: '2106' }] };
+  ctx.empresa.fornecedores_uso_consumo = [rule];
+  const automatic = await processar(ctx, mixedInput);
+  assert.deepEqual(automatic.notasProcessadas.map(n => n.destino_planilha).sort(), ['antecipacao_parcial', 'difal']);
+  assert.equal(automatic.notasProcessadas.find(n => n.destino_planilha === 'antecipacao_parcial')?.metadados_extras.fornecedor_uso_consumo, undefined);
+  ctx.empresa.fornecedores_uso_consumo = [{ ...rule, modo: 'confirmacao', ncms: [{ ncm: '21069090' }] }];
+  const waiting = await processar(ctx, mixedInput);
+  assert.equal(waiting.preAnalysis.notas_uso_consumo?.[0].quantidadeItens, 1);
+  assert.equal(waiting.preAnalysis.notas_uso_consumo?.[0].quantidadeItensNota, 2);
+  const confirmed = await processar(ctx, mixedInput, undefined, { [key]: true });
+  assert.deepEqual(confirmed.notasProcessadas.map(n => n.destino_planilha).sort(), ['antecipacao_parcial', 'difal']);
+  ctx.empresa.fornecedores_uso_consumo = [{ ...rule, modo: 'confirmacao', ncms: [{ ncm: '21069091' }] }];
+  const noMatch = await processar(ctx, mixedInput);
+  assert.equal(noMatch.preAnalysis.requer_decisao, false);
+  assert.deepEqual(noMatch.notasProcessadas.map(n => n.destino_planilha), ['antecipacao_parcial']);
+});
