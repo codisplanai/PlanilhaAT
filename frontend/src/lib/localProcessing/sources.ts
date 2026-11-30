@@ -77,17 +77,30 @@ export function enrichSpedWithXml(sped: ExtractedNote, xml: ExtractedNote): void
   // itens e NCMs conferirem. Caso contrário, usar o CFOP uniforme do SPED
   // quando existir; nunca atribuir arbitrariamente um C170 a outro item.
   const spedByItem = new Map(sped.itens.map((item) => [item.itemNumero, item]));
+  // O cadastro contábil pode ter NCM divergente. Nesses casos, só aceitar
+  // correspondência se o número e o valor monetário identificarem o item
+  // de forma única em ambas as fontes. Nunca trocar o NCM autorizativo.
+  const cents = (value: number) => Math.round(value * 100);
+  const matchingAmount = (xmlItem: typeof xml.itens[number], spedItem: typeof sped.itens[number]) =>
+    [xmlItem.vItem, xmlItem.vTotal].some((value) => cents(value) > 0
+      && [spedItem.vItem, spedItem.vTotal].some((other) => cents(value) === cents(other)));
   const matchingSpedItems = xml.itens.length === sped.itens.length
+    && spedByItem.size === sped.itens.length
+    && new Set(xml.itens.map((item) => item.itemNumero)).size === xml.itens.length
     && xml.itens.every((item) => {
       const spedItem = spedByItem.get(item.itemNumero);
-      return Boolean(spedItem?.cfop)
-        && (spedItem?.ncm === '00000000' || spedItem?.ncm === item.ncm);
+      return Boolean(spedItem?.cfop) && Boolean(spedItem &&
+        (spedItem.ncm === '00000000' || spedItem.ncm === item.ncm
+          || (matchingAmount(item, spedItem)
+            && sped.itens.filter((candidate) => matchingAmount(item, candidate)).length === 1
+            && xml.itens.filter((candidate) => matchingAmount(candidate, spedItem)).length === 1)));
     });
   const cfops = [...new Set(sped.itens.map((item) => item.cfop).filter(Boolean))];
   const uniformSpedCfop = cfops.length === 1 ? cfops[0] : null;
 
   sped.itens = xml.itens.map((item) => ({
     ...item,
+    cstSped: matchingSpedItems ? spedByItem.get(item.itemNumero)?.cstIcms : undefined,
     cfop: (matchingSpedItems ? spedByItem.get(item.itemNumero)?.cfop : null)
       || uniformSpedCfop
       || item.cfop,

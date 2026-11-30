@@ -76,6 +76,8 @@ export interface ExtractedItem {
   origemMercadoria?: string;
   /** CST (2 dígitos) ou CSOSN (3 dígitos), sem o dígito de origem. */
   cstIcms?: string;
+  /** CST escriturado no C170, separado do CST autorizativo do XML. */
+  cstSped?: string;
   pRedBC?: number;
   /** Desconto comercial destacado no item (tag vDesc). */
   vDesc?: number;

@@ -124,27 +124,48 @@ def enrich_sped_with_xml(nf_sped: ExtractedNFData, nf_xml: ExtractedNFData) -> N
     # somente existem na escrituração do destinatário no SPED (o emitente no XML fatura como 6101/6102/6403).
     # Nesses casos específicos, o CFOP do SPED tem precedência sobre o XML e direciona para DIFAL.
     if nf_xml.itens:
-        sped_cfop_by_item = {
-            it.item_numero: it.cfop
-            for it in nf_sped.itens
-            if it.cfop and is_cfop_uso_consumo_ativo(it.cfop)
-        }
-        sped_valid_cfops = [it.cfop for it in nf_sped.itens if it.cfop]
-        all_sped_uso = (
-            len(sped_valid_cfops) > 0
-            and all(is_cfop_uso_consumo_ativo(c) for c in sped_valid_cfops)
-        )
-        predominant_sped_cfop = sped_valid_cfops[0] if sped_valid_cfops else "2556"
+        sped_by_item = {it.item_numero: it for it in nf_sped.itens}
+        def amount_matches(xml_item, sped_item):
+            return any(
+                value > 0 and value in (sped_item.v_item, sped_item.v_total)
+                for value in (xml_item.v_item, xml_item.v_total)
+            )
 
+        safe_match = (
+            len(nf_xml.itens) == len(nf_sped.itens)
+            and len(sped_by_item) == len(nf_sped.itens)
+            and len({it.item_numero for it in nf_xml.itens}) == len(nf_xml.itens)
+            and all(
+                (sped_item := sped_by_item.get(it.item_numero)) is not None
+                and bool(sped_item.cfop)
+                and (
+                    sped_item.ncm in (it.ncm, "00000000")
+                    or (
+                        amount_matches(it, sped_item)
+                        and sum(amount_matches(it, other) for other in nf_sped.itens) == 1
+                        and sum(amount_matches(other, sped_item) for other in nf_xml.itens) == 1
+                    )
+                )
+                for it in nf_xml.itens
+            )
+        )
+        sped_valid_cfops = {it.cfop for it in nf_sped.itens if it.cfop}
+        uniform_cfop = next(iter(sped_valid_cfops)) if len(sped_valid_cfops) == 1 else None
         new_itens = []
         for it in nf_xml.itens:
             it_copy = it.copy(deep=True)
-            if all_sped_uso:
-                it_copy.cfop = predominant_sped_cfop
-            elif it.item_numero in sped_cfop_by_item:
-                it_copy.cfop = sped_cfop_by_item[it.item_numero]
+            if safe_match:
+                sped_item = sped_by_item[it.item_numero]
+                it_copy.cfop = sped_item.cfop
+                it_copy.cst_sped = sped_item.cst_sped
+            elif uniform_cfop:
+                it_copy.cfop = uniform_cfop
             new_itens.append(it_copy)
 
+        nf_sped.raw_metadata["cfop_origem"] = (
+            "sped_c170_por_item" if safe_match else
+            "sped_cfop_uniforme" if uniform_cfop else "xml_sem_correspondencia_segura"
+        )
         nf_sped.itens = new_itens
         if nf_xml.v_total_nota > Decimal("0.00"):
             nf_sped.v_total_nota = nf_xml.v_total_nota

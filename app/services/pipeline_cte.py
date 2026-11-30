@@ -178,7 +178,8 @@ def avaliar_nfe_para_cte(
                 continue
             if is_revenda is not None:
                 if is_revenda:
-                    destino_item = ANTECIPACAO_PARCIAL
+                    bonus_st = sufixo_item == '910' and bool(re.fullmatch(r'[0-8]?60', item.cst_sped or ''))
+                    destino_item = ANTECIPACAO_TRIBUTARIA if bonus_st or destino_item in DESTINOS_TRIBUTARIA else ANTECIPACAO_PARCIAL
                 else:
                     destino_item = DIFAL
                     bonificacao_uso_consumo = True
@@ -585,6 +586,12 @@ def _processar_cte_tributaria(
         ignorar_reducao_produto=True,
     )
     a_dst_padrao = res_a_dst_trib.aliquota
+    base_rates = {
+        cand["a_dst"] - (cand["fcp"] if empresa.optante_simples_nacional else Decimal("0"))
+        for cand in all_candidates
+    }
+    if all_candidates and all(cand["fcp"] > 0 for cand in all_candidates) and len(base_rates) == 1:
+        a_dst_padrao = next(iter(base_rates))
     percentual_trib = (ratio_trib * Decimal("100.00")).quantize(Decimal("0.0001"))
 
     if empresa.optante_simples_nacional:

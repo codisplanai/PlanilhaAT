@@ -388,7 +388,8 @@ class ProcessingPipelineService:
 
                         if is_revenda is not None:
                             if is_revenda:
-                                destino_item = ANTECIPACAO_PARCIAL
+                                bonus_st = sufixo_item == '910' and bool(re.fullmatch(r'[0-8]?60', item.cst_sped or ''))
+                                destino_item = ANTECIPACAO_TRIBUTARIA if bonus_st or destino_item in DESTINOS_TRIBUTARIA else ANTECIPACAO_PARCIAL
                             else:
                                 destino_item = DIFAL
                                 bonificacao_uso_consumo = True

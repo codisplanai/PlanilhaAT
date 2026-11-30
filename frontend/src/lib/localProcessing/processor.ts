@@ -63,7 +63,7 @@ import {
 } from './cteProcessing.ts';
 import type { NfeCteContext } from './cteProcessing.ts';
 import { autopecasMvaSuggestions, resolveAutopecasMvaXml } from './autopecasMva.ts';
-import { manualMvaEngineValue, mvaReviewKey, validMvaDecision } from './mvaReview.ts';
+import { beverageMvaSuggestions, manualMvaEngineValue, mvaReviewKey, validMvaDecision } from './mvaReview.ts';
 import { stIntegralmenteCobertoPorItem, totalSemStXml } from './stXmlCalculation.ts';
 import {
   acceptsRetroactiveDifal,
@@ -999,6 +999,7 @@ export async function processFiscalLocally(
           entryRecords: sources.entryRecords,
           hasEntrySource,
           bonusDecisions: request.bonusDecisions,
+          mvaDecisions: request.mvaDecisions,
           forceUsoConsumo: Boolean(usageMode),
         }),
       );
@@ -1082,7 +1083,14 @@ export async function processFiscalLocally(
           ));
           continue;
         }
-        if (typeof decision === 'boolean') destination = decision ? 'antecipacao_parcial' : 'difal';
+        if (typeof decision === 'boolean') {
+          // Bonificação para revenda com ST escriturada (C170 CST 060)
+          // segue Tributária, sem confundir CST com imposto efetivamente pago.
+          const bonusSt = suffix === '910' && /^(?:[0-8])?60$/.test(item.cstSped ?? (note.origemExtracao === 'sped' ? item.cstIcms ?? '' : ''));
+          destination = decision
+            ? (bonusSt || (destination && TAX_SUBSTITUTION_DESTINATIONS.has(destination)) ? 'antecipacao_tributaria' : 'antecipacao_parcial')
+            : 'difal';
+        }
         bonusUsoConsumo = decision === false;
       }
 
@@ -1269,7 +1277,8 @@ export async function processFiscalLocally(
                 itemNumero: item.itemNumero, descricao: item.descricao, ncm: item.ncm, cest: item.cest,
                 cfop: item.cfop, aOri: originalAOri, aDst: effectiveADst, column: mvaColumn,
                 mvaXml: item.stXml?.mva ?? null, motivo: mvaResolution.motivo,
-                suggestions: autopecasMvaSuggestions(context,note,item,mvaColumn,originalAOri),
+                suggestions: [...autopecasMvaSuggestions(context,note,item,mvaColumn,originalAOri),
+                  ...beverageMvaSuggestions(context,item,mvaColumn,originalAOri)],
               });
               continue;
             }
@@ -1315,7 +1324,7 @@ export async function processFiscalLocally(
         Boolean(convenio?.applied),
         itemReducao,
         fcpSeparado,
-      ) + (mvaPolicySource.startsWith('manual: ') ? '|manual|' + item.itemNumero : '');
+      ) + (mvaPolicySource.startsWith('manual: ') ? '|manual|' + JSON.stringify(mvaPolicySource) : '');
       const group: Group = groups.get(key) ?? {
         destination,
         aOri,
