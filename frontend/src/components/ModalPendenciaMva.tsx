@@ -4,12 +4,13 @@ import { Button } from './ui/Button';
 import { DanfeButton } from './DanfeButton';
 import { batchMvaDecisions, groupMvaPendencies, validMvaDecision } from '../lib/localProcessing/mvaReview';
 import type { MvaDecision, MvaPending } from '../types/localProcessing';
+import type { MvaMemoryInput } from '../types/perfil';
 
 interface Props {
   pendencias: MvaPending[];
   xmlFiles: File[];
   onClose: () => void;
-  onConfirm: (decisions: Record<string,MvaDecision>) => void;
+  onConfirm: (decisions: Record<string,MvaDecision>, memory?: {escopo:'empresa'|'perfil';regras:MvaMemoryInput[]}) => void;
   isProcessing: boolean;
 }
 type Draft = { value: string; reason: string; defer: boolean };
@@ -39,8 +40,14 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
   const [batchDrafts,setBatchDrafts]=useState<Record<string,Draft>>({});
   const [selections,setSelections]=useState<Record<string,boolean>>({});
   const [openGroups,setOpenGroups]=useState<Record<string,boolean>>({});
+  const [remember,setRemember]=useState<Record<string,boolean>>({});
+  const [scope,setScope]=useState<'empresa'|'perfil'>('empresa');
+  const [start,setStart]=useState('');
+  const [end,setEnd]=useState('');
   const update=(key:string,patch:Partial<Draft>)=>setDrafts(prev=>({...prev,[key]:{...(prev[key]??empty),...patch}}));
   const ready=pendencias.filter(p=>validMvaDecision(decision(drafts[p.key]??empty))).length;
+  const remembered=pendencias.filter(p=>remember[p.key]&&p.assinaturaMemoria&&validMvaDecision(decision(drafts[p.key]??empty))&&decision(drafts[p.key]??empty)?.mva!==null);
+  const memoryDatesValid=!remembered.length||Boolean(start&&end&&start<=end);
   const isSelected=(p:MvaPending)=>selections[p.key]??!validMvaDecision(decision(drafts[p.key]??empty));
   const selectGroup=(items:MvaPending[],checked:boolean)=>setSelections(prev=>({...prev,...Object.fromEntries(items.map(p=>[p.key,checked]))}));
 
@@ -86,6 +93,7 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
               </div>
               <DecisionFields draft={gd} disabled={isProcessing} update={patch=>setBatchDrafts(prev=>({...prev,[group.key]:{...(prev[group.key]??empty),...patch}}))}/>
               <Button type="button" disabled={isProcessing||!selected.length||!validMvaDecision(decision(gd))} onClick={apply}>{gd.defer?'Manter pendentes':'Aplicar MVA a'} {selected.length} {selected.length===1?'item':'itens'}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={()=>setRemember(prev=>({...prev,...Object.fromEntries(group.items.filter(p=>p.assinaturaMemoria&&validMvaDecision(decision(drafts[p.key]??empty))&&!drafts[p.key]?.defer).map(p=>[p.key,true]))}))}>Marcar decisões válidas deste grupo para salvar</Button>
               <p className="text-xs text-slate-600">A decisão é copiada para cada item selecionado. Você ainda pode editar qualquer item antes de confirmar.</p>
             </div>}
             {group.items.map(p=>{
@@ -102,6 +110,7 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
                 <p className="text-sm">{p.descricao}</p>
                 <p className="text-xs break-all text-slate-500">{p.chaveAcesso}</p>
                 {done&&<p className="text-sm text-emerald-700">{d.defer?'Manter pendente':('MVA '+d.value+'%')} · {d.reason}</p>}
+                {p.assinaturaMemoria&&done&&!d.defer&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(remember[p.key])} disabled={isProcessing} onChange={e=>setRemember(prev=>({...prev,[p.key]:e.target.checked}))}/> Salvar esta descrição exata na memória fiscal</label>}
                 <details open={!batch} className="text-sm">
                   <summary className="cursor-pointer text-blue-700 font-medium"> {done?'Editar decisão individual':'Revisar individualmente'}</summary>
                   <div className="pt-2 space-y-2">
@@ -118,12 +127,19 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
         </section>;
       })}
       </div>
+      {remembered.length>0&&<div className="rounded-lg border border-blue-200 p-3 space-y-2 text-sm">
+        <p className="font-semibold">Salvar {remembered.length} decisões na memória fiscal</p>
+        <p>Somente correspondências exatas e vigentes poderão ser reutilizadas. O escopo de perfil exige Administrador ou Contador Sênior.</p>
+        <label className="block">Escopo<select className={fieldClass} value={scope} disabled={isProcessing} onChange={e=>setScope(e.target.value==='perfil'?'perfil':'empresa')}><option value="empresa">Somente esta empresa</option><option value="perfil">Todas as empresas deste perfil</option></select></label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2"><label>Vigência inicial<input type="date" className={fieldClass} value={start} disabled={isProcessing} onChange={e=>setStart(e.target.value)}/></label><label>Vigência final<input type="date" className={fieldClass} value={end} min={start} disabled={isProcessing} onChange={e=>setEnd(e.target.value)}/></label></div>
+      </div>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" disabled={isProcessing} onClick={onClose}>Cancelar apuração</Button>
-        <Button type="button" isLoading={isProcessing} disabled={ready!==pendencias.length||isProcessing} onClick={()=>{
+        <Button type="button" isLoading={isProcessing} disabled={ready!==pendencias.length||isProcessing||!memoryDatesValid} onClick={()=>{
           const result: Record<string,MvaDecision>={};
           for(const p of pendencias){const d=decision(drafts[p.key]??empty);if(!validMvaDecision(d))return;result[p.key]=d;}
-          onConfirm(result);
+          const rules: MvaMemoryInput[]=remembered.flatMap(p=>{const d=result[p.key];return d.mva===null||!p.assinaturaMemoria?[]:[{assinatura:p.assinaturaMemoria,mva:d.mva,justificativa:d.justificativa,vigencia_inicio:start,vigencia_fim:end}];});
+          onConfirm(result,rules.length?{escopo:scope,regras:rules}:undefined);
         }}>Confirmar e reprocessar</Button>
       </div>
     </div>

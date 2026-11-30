@@ -63,7 +63,7 @@ import {
 } from './cteProcessing.ts';
 import type { NfeCteContext } from './cteProcessing.ts';
 import { autopecasMvaSuggestions, resolveAutopecasMvaXml } from './autopecasMva.ts';
-import { beverageMvaSuggestions, manualMvaEngineValue, mvaReviewKey, validMvaDecision } from './mvaReview.ts';
+import { beverageMvaSuggestions, manualMvaEngineValue, mvaReviewKey, validMvaDecision, mvaMemorySignature, matchingMvaMemory, resolveMvaMemory } from './mvaReview.ts';
 import { stIntegralmenteCobertoPorItem, totalSemStXml } from './stXmlCalculation.ts';
 import {
   acceptsRetroactiveDifal,
@@ -1268,8 +1268,15 @@ export async function processFiscalLocally(
             ? resolveAutopecasMvaXml(context, note, item, mvaColumn, originalAOri, aOri, effectiveADst)
             : null;
           const reviewKey = mvaReviewKey(note,item);
+          const signature = mvaResolution.status === 'pendente' && mvaAutopecas === null
+            ? mvaMemorySignature({context,note,item,destination,column:mvaColumn,anexoItems:mvaResolution.anexoItems,
+              aOri,aDst:effectiveADst,reducao:itemReducao,motivo:mvaResolution.motivo,reclassificado:cfopResolution.reclassificado})
+            : undefined;
           const candidateDecision = request.mvaDecisions?.[reviewKey];
-          const decision = validMvaDecision(candidateDecision) ? candidateDecision : undefined;
+          const memory = !validMvaDecision(candidateDecision)
+            ? resolveMvaMemory(context,signature,note.dataEmissao.slice(0,10)) : undefined;
+          const decision = validMvaDecision(candidateDecision) ? candidateDecision
+            : memory ? {mva:memory.mva,justificativa:memory.justificativa} : undefined;
           if (mvaResolution.status === 'pendente' && mvaAutopecas === null && (!decision || decision.mva === null)) {
             if (request.reviewPendingMva && !decision) {
               pendingMvas.push({
@@ -1283,8 +1290,10 @@ export async function processFiscalLocally(
                 descricaoConfiavel: item.descricaoConfiavel,
                 enquadramento: JSON.stringify([destination, mvaResolution.anexoItems, cfopResolution.reclassificado, item.stXml?.modalidade ?? null]),
                 competencia: note.dataEmissao.slice(0, 7), aOriEfetiva: aOri, reducao: itemReducao,
+                assinaturaMemoria: signature, dataEmissao: note.dataEmissao.slice(0,10),
                 suggestions: [...autopecasMvaSuggestions(context,note,item,mvaColumn,originalAOri),
-                  ...beverageMvaSuggestions(context,item,mvaColumn,originalAOri)],
+                  ...beverageMvaSuggestions(context,item,mvaColumn,originalAOri),
+                  ...matchingMvaMemory(context,signature,note.dataEmissao.slice(0,10)).map(r=>({label:'Memória fiscal (conferir): '+r.justificativa,value:r.mva}))],
               });
               continue;
             }
@@ -1313,7 +1322,7 @@ export async function processFiscalLocally(
             });
           } else if (decision && decision.mva !== null) {
             itemMva = manualMvaEngineValue(decision.mva);
-            mvaPolicySource = 'manual: ' + decision.justificativa.trim();
+            mvaPolicySource = memory ? 'memoria_fiscal:'+memory.id+' — '+memory.justificativa : 'manual: ' + decision.justificativa.trim();
             diagnostic?.event('info','validacao','MVA confirmada pelo analista.',{
               numeroNota: note.numeroNota, itemNumero: item.itemNumero, mva: decision.mva,
               justificativa: decision.justificativa.trim(),

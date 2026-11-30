@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { getErrorMessage } from '../../api/client';
 import { localProcessingApi } from '../../api/localProcessing';
+import { perfisApi } from '../../api/perfis';
+import type { MvaMemoryInput } from '../../types/perfil';
 import { queryKeys } from '../../api/queryKeys';
 import { solicitacoesApi } from '../../api/solicitacoes';
 import { useEmpresasQuery } from '../../hooks/useApiQueries';
@@ -616,10 +618,15 @@ export function useNovaSolicitacaoPage() {
     usoConsumoDecisionsRef.current = {};
   });
 
-  const confirmarMvasEProcessar = async (decisoes: Record<string,MvaDecision>) => {
+  const confirmarMvasEProcessar = async (decisoes: Record<string,MvaDecision>, memory?: {escopo:'empresa'|'perfil';regras:MvaMemoryInput[]}) => {
     if (!solicitacaoIdAtiva) return;
     const diagnostic = activeDiagnosticRef.current;
     await runGuardedProcessing(diagnostic,'O processamento não pôde ser retomado após confirmar as MVAs.',async()=>{
+      if(memory&&selectedEmpresa){
+        await perfisApi.salvarMemoriaMva(selectedEmpresa.perfil_regras_id,{...memory,empresa_id:selectedEmpresa.id});
+        await queryClient.invalidateQueries({queryKey:queryKeys.perfis});
+        diagnostic?.event('info','validacao','Memória fiscal de MVA salva.',{quantidade:memory.regras.length,escopo:memory.escopo});
+      }
       mvaDecisionsRef.current = {...mvaDecisionsRef.current,...decisoes};
       diagnostic?.event('info','validacao','Decisões de MVA recebidas.',{quantidadeDecisoes:Object.keys(decisoes).length});
       await executeLocalProcessing(solicitacaoIdAtiva,bonusDecisionsRef.current,convenioDecisionsRef.current,diagnostic);

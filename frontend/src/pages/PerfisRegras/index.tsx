@@ -28,6 +28,7 @@ import { FcpSection } from './FcpSection';
 import { ReclassificacaoCfopSection } from './ReclassificacaoCfopSection';
 import { ExclusaoParcialSection } from './ExclusaoParcialSection';
 import { MvaAntecipacaoSection } from './MvaAntecipacaoSection';
+import { MvaMemorySection } from './MvaMemorySection';
 import { Convenio5291Section } from './Convenio5291Section';
 import { PerfilList } from './PerfilList';
 import { CopiarRegrasButton } from './CopiarRegrasButton';
@@ -474,6 +475,7 @@ export const PerfisRegrasPage: React.FC = () => {
                 open={openSections.mva}
                 onOpenChange={(open) => setSectionOpen('mva', open)}
               />
+              <MvaMemorySection perfil={activePerfil}/>
               </section>
 
               <section className="space-y-4">

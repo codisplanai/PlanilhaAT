@@ -92,3 +92,16 @@ def test_rejeita_percentual_mva_fora_da_faixa():
                 "mva_revenda_antecipacao_tributaria": invalid,
             }
         )
+
+def test_memoria_mva_validacao_de_assinatura_e_vigencia():
+    import json
+    from app.api.endpoints.perfis_regras import MvaMemoryInput
+    signature = json.dumps(["83024200","","GONZO COM FURO","2403",0.07,0.205,"ajustada","3","MG","BA","00","AT",0.07,None,"NCM ausente",None,"","12345678000195","NORMAL"])
+    data = dict(assinatura=signature,mva=90.15,justificativa="Fundamento fiscal",vigencia_inicio="2026-11-01",vigencia_fim="2026-12-31")
+    assert MvaMemoryInput(**data).mva == 90.15
+    with pytest.raises(ValidationError):
+        MvaMemoryInput(**{**data,"vigencia_fim":"2026-10-01"})
+    with pytest.raises(ValidationError):
+        MvaMemoryInput(**{**data,"assinatura":"[]"})
+    with pytest.raises(ValidationError):
+        MvaMemoryInput(**{**data,"justificativa":"    "})

@@ -1,4 +1,6 @@
 import type { ExtractedItem, ExtractedNote } from './domain';
+import type { MvaMemoryRule } from '../../types/perfil';
+import type { TipoPlanilha } from '../../types/solicitacao';
 import type { MvaDecision, MvaPending, LocalProcessingContext } from '../../types/localProcessing';
 import { normalizeDescription } from './domain.ts';
 import { interstateRateKey, type MvaColumn } from './rules.ts';
@@ -79,4 +81,44 @@ export function batchMvaDecisions(
   const selected = new Set(selectedKeys);
   return Object.fromEntries(group.items.filter(item => selected.has(item.key))
     .map(item => [item.key, {...decision, justificativa: decision.justificativa.trim()}]));
+}
+
+/** Exact product + context only. Group families are deliberately not reused here. */
+export function mvaMemorySignature(params: {
+  context: LocalProcessingContext; note: ExtractedNote; item: ExtractedItem;
+  destination: TipoPlanilha; column: MvaColumn | null; anexoItems: string[];
+  aOri: number; aDst: number; reducao: number | null; motivo: string; reclassificado: boolean;
+}): string | undefined {
+  const {context,note,item,destination,column,anexoItems,aOri,aDst,reducao,motivo,reclassificado}=params;
+  const crt=String(note.rawMetadata.crt??'');
+  const description=item.descricao.normalize('NFC').trim().toUpperCase().replace(/\s+/g,' ');
+  const cst=item.cstIcms||item.csosn||item.cstSped||'';
+  const cnpj=note.cnpjEmitente.replace(/\D/g,'');
+  const ncm=item.ncm.replace(/\D/g,''), cest=(item.cest||'').replace(/\D/g,'');
+  if (!item.descricaoConfiavel || !description || description.length>300 || !column
+    || !['1','2','3','4'].includes(crt) || !/^\d{2,3}$/.test(cst) || !/^\d{14}$/.test(cnpj)
+    || !/^\d{8}$/.test(ncm) || (cest&&!/^\d{7}$/.test(cest)) || !/^\d{4}$/.test(item.cfop)
+    || !/^[A-Z]{2}$/.test(note.ufEmitente) || !/^[A-Z]{2}$/.test(context.empresa.uf)
+    || ![item.aOri,aDst,aOri].every(v=>Number.isFinite(v)&&v>=0)) return undefined;
+  // Destination, reclassification and Anexo evidence must still match.
+  const signature=JSON.stringify([ncm,cest,description,item.cfop,item.aOri,aDst,column,crt,
+    note.ufEmitente,context.empresa.uf,cst,JSON.stringify([destination,[...anexoItems].sort(),reclassificado]),
+    aOri,reducao,motivo,item.stXml?.mva??null,item.stXml?.modalidade??'',cnpj,
+    context.empresa.optante_simples_nacional?'SN':'NORMAL']);
+  return signature.length<=2000?signature:undefined;
+}
+export function matchingMvaMemory(context: LocalProcessingContext, signature: string|undefined, date: string): MvaMemoryRule[] {
+  if (!signature || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+  const rules=context.perfil.configuracoes_extras.memoria_fiscal_mva;
+  if (!Array.isArray(rules)) return [];
+  return rules.filter(r=>r && r.ativo===true && r.perfil_id===context.perfil.id
+    && (r.empresa_id===null||r.empresa_id===context.empresa.id) && r.assinatura===signature
+    && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_inicio) && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_fim)
+    && r.vigencia_inicio<=date && date<=r.vigencia_fim
+    && validMvaDecision({mva:r.mva,justificativa:r.justificativa}));
+}
+export function resolveMvaMemory(context: LocalProcessingContext, signature: string|undefined, date: string): MvaMemoryRule|undefined {
+  const rules=matchingMvaMemory(context,signature,date);
+  // Any different active percentage is a conflict, including company vs profile.
+  return rules.length && new Set(rules.map(r=>r.mva)).size===1 ? rules[0] : undefined;
 }

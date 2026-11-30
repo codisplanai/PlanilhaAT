@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validMvaDecision, manualMvaEngineValue, mvaReviewKey, groupMvaPendencies, batchMvaDecisions } from '../src/lib/localProcessing/mvaReview.ts';
+import { validMvaDecision, manualMvaEngineValue, mvaReviewKey, groupMvaPendencies, batchMvaDecisions, mvaMemorySignature, resolveMvaMemory } from '../src/lib/localProcessing/mvaReview.ts';
 import type { ExtractedItem, ExtractedNote } from '../src/lib/localProcessing/domain.ts';
 
 test('MVA manual exige justificativa, número finito e não negativo',()=>{
@@ -44,4 +44,27 @@ test('decisão em lote respeita seleção e validação, inclusive manter penden
   assert.deepEqual(batchMvaDecisions(group,['b','fora'],d),{b:d});
   assert.deepEqual(batchMvaDecisions(group,['a'],{mva:90,justificativa:''}),{});
   assert.deepEqual(batchMvaDecisions(group,['a','b'],{mva:null,justificativa:'PMPF vigente'}),{a:{mva:null,justificativa:'PMPF vigente'},b:{mva:null,justificativa:'PMPF vigente'}});
+});
+
+import type { LocalProcessingContext } from '../src/types/localProcessing.ts';
+import type { MvaMemoryRule } from '../src/types/perfil.ts';
+test('memória fiscal exige assinatura exata, escopo, vigência e ausência de conflito',()=>{
+  const context={empresa:{id:4,uf:'BA',optante_simples_nacional:false},perfil:{id:2,configuracoes_extras:{}}} as LocalProcessingContext;
+  const note={rawMetadata:{crt:'3'},cnpjEmitente:'12345678000195',ufEmitente:'MG'} as ExtractedNote;
+  const item={ncm:'83024200',cest:'',cfop:'2403',descricao:'GONZO 5/8" COM FURO',descricaoConfiavel:true,cstIcms:'00',aOri:0.07} as ExtractedItem;
+  const params={context,note,item,destination:'antecipacao_tributaria' as const,column:'ajustada' as const,anexoItems:[],aOri:.07,aDst:.205,reducao:null,motivo:'NCM ausente',reclassificado:false};
+  const signature=mvaMemorySignature(params)!;
+  assert.ok(signature);
+  const rule={id:'r1',perfil_id:2,empresa_id:4,ativo:true,assinatura:signature,mva:90.15,justificativa:'Fundamento fiscal',vigencia_inicio:'2026-11-01',vigencia_fim:'2026-12-31'} as MvaMemoryRule;
+  context.perfil.configuracoes_extras.memoria_fiscal_mva=[rule];
+  assert.equal(resolveMvaMemory(context,signature,'2026-12-01')?.mva,90.15);
+  assert.equal(resolveMvaMemory(context,signature,'2027-01-01'),undefined);
+  assert.equal(resolveMvaMemory(context,mvaMemorySignature({...params,item:{...item,descricao:'GONZO 1/4" COM FURO'}}),'2026-12-01'),undefined);
+  assert.equal(mvaMemorySignature({...params,note:{...note,rawMetadata:{}}}),undefined);
+  context.empresa.id=5;
+  assert.equal(resolveMvaMemory(context,signature,'2026-12-01'),undefined);
+  context.perfil.configuracoes_extras.memoria_fiscal_mva=[rule,{...rule,id:'r2',empresa_id:null,mva:80}];
+  assert.equal(resolveMvaMemory(context,signature,'2026-12-01')?.mva,80);
+  context.empresa.id=4;
+  assert.equal(resolveMvaMemory(context,signature,'2026-12-01'),undefined);
 });

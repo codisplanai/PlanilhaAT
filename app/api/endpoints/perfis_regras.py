@@ -1,4 +1,12 @@
 from copy import deepcopy
+from datetime import date, datetime, timezone
+from typing import Literal
+from uuid import uuid4
+import json
+import math
+import re
+
+from pydantic import BaseModel, Field, validator
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,7 +15,9 @@ from sqlalchemy.orm import Session
 
 from app.api.persistence import commit_and_refresh, delete_and_commit, get_by_id_or_404
 from app.core.database import get_db
-from app.core.security import get_current_user, require_admin
+from app.core.security import get_current_user, require_admin, is_admin_or_senior
+from app.models.empresa import Empresa
+from app.models.profile import Profile
 from app.models.perfil_regras import PerfilRegras
 from app.schemas.perfil_regras import (
     PerfilRegrasCreate, PerfilRegrasUpdate, PerfilRegrasOut, PerfilRegrasDuplicar,
@@ -30,7 +40,7 @@ def criar_perfil(payload: PerfilRegrasCreate, db: Session = Depends(get_db)):
     perfil = PerfilRegras(
         nome=payload.nome,
         descricao=payload.descricao,
-        configuracoes_extras=payload.configuracoes_extras or {}
+        configuracoes_extras={k: v for k, v in (payload.configuracoes_extras or {}).items() if k != 'memoria_fiscal_mva'}
     )
     db.add(perfil)
     return commit_and_refresh(db, perfil)
@@ -45,7 +55,7 @@ def obter_perfil(id: int, db: Session = Depends(get_db)):
 
 @router.put("/{id}", response_model=PerfilRegrasOut)
 def atualizar_perfil(id: int, payload: PerfilRegrasUpdate, db: Session = Depends(get_db)):
-    perfil = get_by_id_or_404(db, PerfilRegras, id, "Perfil de regras não encontrado.")
+    perfil = _locked_profile(db, id)
 
     if payload.nome is not None:
         existente = db.query(PerfilRegras).filter(PerfilRegras.nome == payload.nome, PerfilRegras.id != id).first()
@@ -55,7 +65,11 @@ def atualizar_perfil(id: int, payload: PerfilRegrasUpdate, db: Session = Depends
     if "descricao" in payload.__fields_set__:
         perfil.descricao = payload.descricao
     if payload.configuracoes_extras is not None:
-        perfil.configuracoes_extras = payload.configuracoes_extras
+        extras = dict(payload.configuracoes_extras)
+        extras.pop('memoria_fiscal_mva', None)
+        if 'memoria_fiscal_mva' in (perfil.configuracoes_extras or {}):
+            extras['memoria_fiscal_mva'] = perfil.configuracoes_extras['memoria_fiscal_mva']
+        perfil.configuracoes_extras = extras
 
     return commit_and_refresh(db, perfil)
 
@@ -76,7 +90,7 @@ def duplicar_perfil(id: int, payload: PerfilRegrasDuplicar, db: Session = Depend
     copia = PerfilRegras(
         nome=payload.nome,
         descricao=origem.descricao,
-        configuracoes_extras=deepcopy(origem.configuracoes_extras),
+        configuracoes_extras=deepcopy({k: v for k, v in (origem.configuracoes_extras or {}).items() if k != 'memoria_fiscal_mva'}),
     )
     clonar_regras_perfil(origem, copia)
 
@@ -117,3 +131,124 @@ def copiar_regras_para_perfis(id: int, payload: PerfilRegrasCopiarRegras, db: Se
         db.rollback()
         raise HTTPException(status_code=409, detail="Não foi possível copiar as regras.")
     return {"resultados": resultados}
+
+# Stored inside the existing profile JSON; dedicated mutations protect author, scope
+# and history from generic profile updates and profile duplication.
+class MvaMemoryInput(BaseModel):
+    assinatura: str = Field(..., min_length=10, max_length=2000)
+    mva: float = Field(..., ge=0, le=10000)
+    justificativa: str = Field(..., min_length=5, max_length=500)
+    vigencia_inicio: date
+    vigencia_fim: date
+
+    @validator("assinatura")
+    def valid_signature(cls, value):
+        try:
+            parts = json.loads(value)
+            if not isinstance(parts, list) or len(parts) != 19:
+                raise ValueError()
+            ncm, cest, descricao, cfop, origem, destino, coluna, crt, uf_o, uf_d, cst, enquad, efetiva, reducao, motivo, xml_mva, modalidade, fornecedor, regime_dest = parts
+            if not all(isinstance(x, str) for x in (ncm,cest,descricao,cfop,coluna,crt,uf_o,uf_d,cst,enquad,motivo,modalidade,fornecedor,regime_dest)):
+                raise ValueError()
+            if not re.fullmatch(r"\d{8}", ncm) or (cest and not re.fullmatch(r"\d{7}", cest)):
+                raise ValueError()
+            if not descricao.strip() or len(descricao) > 300 or not re.fullmatch(r"\d{4}", cfop):
+                raise ValueError()
+            if crt not in ("1","2","3","4") or coluna != ("original" if crt in ("1","4") else "ajustada"):
+                raise ValueError()
+            if not all(re.fullmatch(r"[A-Z]{2}", uf) for uf in (uf_o,uf_d)) or not re.fullmatch(r"\d{2,3}",cst):
+                raise ValueError()
+            if not re.fullmatch(r"\d{14}", fornecedor) or regime_dest not in ("SN","NORMAL") or not enquad or not motivo:
+                raise ValueError()
+            for rate in (origem,destino,efetiva,reducao,xml_mva):
+                if rate is None and (rate is reducao or rate is xml_mva):
+                    continue
+                if type(rate) not in (int,float) or not math.isfinite(rate) or rate < 0:
+                    raise ValueError()
+            if any(type(rate) not in (int,float) for rate in (origem,destino,efetiva)):
+                raise ValueError()
+        except (ValueError, TypeError):
+            raise ValueError("Assinatura fiscal incompleta ou inválida.")
+        return value
+
+    @validator("justificativa")
+    def valid_reason(cls, value):
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Justificativa fiscal obrigatória.")
+        return value
+
+    @validator("vigencia_fim")
+    def valid_end(cls, value, values):
+        if values.get("vigencia_inicio") and value < values["vigencia_inicio"]:
+            raise ValueError("Vigência final anterior à inicial.")
+        return value
+
+    class Config:
+        extra = "forbid"
+
+
+class MvaMemoryBatch(BaseModel):
+    empresa_id: int = Field(..., gt=0)
+    escopo: Literal["empresa", "perfil"]
+    regras: List[MvaMemoryInput] = Field(..., min_items=1, max_items=500)
+
+    class Config:
+        extra = "forbid"
+
+
+def _locked_profile(db, id):
+    perfil = db.query(PerfilRegras).filter(PerfilRegras.id == id).with_for_update().first()
+    if perfil is None:
+        raise HTTPException(status_code=404, detail="Perfil de regras não encontrado.")
+    return perfil
+
+
+def _memory_rules(perfil):
+    rules = (perfil.configuracoes_extras or {}).get("memoria_fiscal_mva", [])
+    return list(rules) if isinstance(rules, list) else []
+
+
+@router.post("/{id}/memoria-mva", response_model=PerfilRegrasOut)
+def salvar_memoria_mva(id: int, payload: MvaMemoryBatch, db: Session = Depends(get_db), user: Profile = Depends(get_current_user)):
+    if payload.escopo == "perfil" and not is_admin_or_senior(user):
+        raise HTTPException(status_code=403, detail="Regras para todo o perfil exigem Administrador ou Contador Sênior.")
+    perfil = _locked_profile(db, id)
+    empresa = db.get(Empresa, payload.empresa_id)
+    if not empresa or not empresa.ativo or empresa.perfil_regras_id != id:
+        raise HTTPException(status_code=404, detail="Empresa ativa não vinculada a este perfil.")
+    scope = empresa.id if payload.escopo == "empresa" else None
+    rules = _memory_rules(perfil)
+    now = datetime.now(timezone.utc).isoformat()
+    for entry in payload.regras:
+        signature = json.loads(entry.assinatura)
+        if signature[9] != empresa.uf or signature[18] != ("SN" if empresa.optante_simples_nacional else "NORMAL"):
+            raise HTTPException(status_code=422, detail="Contexto fiscal incompatível com a empresa.")
+        if not math.isfinite(entry.mva):
+            raise HTTPException(status_code=422, detail="MVA inválida.")
+        new = {"assinatura": entry.assinatura, "mva": entry.mva, "justificativa": entry.justificativa,
+               "vigencia_inicio": entry.vigencia_inicio.isoformat(), "vigencia_fim": entry.vigencia_fim.isoformat(),
+               "empresa_id": scope, "perfil_id": id}
+        if any(all(r.get(k) == v for k,v in new.items()) and r.get("ativo") is True for r in rules):
+            continue
+        rules.append({**new, "id": str(uuid4()), "ativo": True, "criado_por": str(user.id),
+                      "criado_por_nome": user.nome, "criado_em": now})
+    if len(rules) > 5000:
+        raise HTTPException(status_code=409, detail="Limite de registros da memória fiscal atingido.")
+    perfil.configuracoes_extras = {**(perfil.configuracoes_extras or {}), "memoria_fiscal_mva": rules}
+    return commit_and_refresh(db, perfil)
+
+
+@router.post("/{id}/memoria-mva/{regra_id}/desativar", response_model=PerfilRegrasOut)
+def desativar_memoria_mva(id: int, regra_id: str, db: Session = Depends(get_db), user: Profile = Depends(get_current_user)):
+    perfil = _locked_profile(db, id)
+    rules = _memory_rules(perfil)
+    target = next((r for r in rules if r.get("id") == regra_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Regra não encontrada.")
+    if not is_admin_or_senior(user) and (target.get("empresa_id") is None or target.get("criado_por") != str(user.id)):
+        raise HTTPException(status_code=403, detail="Você não pode desativar esta regra.")
+    rules = [{**r, "ativo": False, "desativado_por": str(user.id), "desativado_em": datetime.now(timezone.utc).isoformat()}
+             if r.get("id") == regra_id and r.get("ativo") else r for r in rules]
+    perfil.configuracoes_extras = {**(perfil.configuracoes_extras or {}), "memoria_fiscal_mva": rules}
+    return commit_and_refresh(db, perfil)

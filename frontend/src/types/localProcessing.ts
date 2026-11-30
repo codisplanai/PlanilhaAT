@@ -117,6 +117,8 @@ export interface MvaPending {
   competencia?: string;
   aOriEfetiva?: number;
   reducao?: number | null;
+  assinaturaMemoria?: string;
+  dataEmissao?: string;
 }
 export type MvaDecision = { mva: number | null; justificativa: string };
 
