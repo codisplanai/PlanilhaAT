@@ -6,6 +6,7 @@ import {
   clearCellValue,
   columnLetters,
   createSpreadsheetElement,
+  createBrazilianDateFormatter,
   enableWorkbookAutoRecalc,
   ensureCell,
   ensureRow,
@@ -492,13 +493,14 @@ function fillAndReorderSheet(params: {
   entryIndex: Map<string, EntryDateCandidate[]>;
   sharedStrings: string[];
   allowEmpty: boolean;
+  formatDate: (cell: Element) => void;
   fallbackDatesByNota?: Map<string, string>;
 }): {
   rowsReport: EntryDateRowReport[];
   warnings: string[];
   fallbackDatesByNota: Map<string, string>;
 } | null {
-  const { entries, sheet, originalFilename, entryIndex, sharedStrings, allowEmpty, fallbackDatesByNota } = params;
+  const { entries, sheet, originalFilename, entryIndex, sharedStrings, allowEmpty, fallbackDatesByNota, formatDate } = params;
   const sheetRaw = entries.get(sheet.path);
   if (!sheetRaw) throw new Error(`Aba "${sheet.name}" não encontrada em "${originalFilename}".`);
 
@@ -651,6 +653,15 @@ function fillAndReorderSheet(params: {
         const v = createSpreadsheetElement(doc, 'v');
         v.textContent = String(isoToExcelSerial(item.dataEntrada));
         dateCell.appendChild(v);
+        formatDate(dateCell);
+      }
+    }
+    if (cols.colDataEmissao && !formulaCols.has(cols.colDataEmissao)) {
+      const emissionCell = Array.from(targetRow.getElementsByTagNameNS(XML_NS, 'c')).find(
+        (cell) => cell.getAttribute('r') === cellRef(cols.colDataEmissao!, targetRowNum),
+      );
+      if (emissionCell && item.dataEmissao && (!emissionCell.getAttribute('t') || emissionCell.getAttribute('t') === 'n')) {
+        formatDate(emissionCell);
       }
     }
 
@@ -703,6 +714,7 @@ export async function fillAndReorderEntryDatesInXlsx(
   const { mainSheet, fcpSheet } = pickTargetSheets(sheets);
   const sharedStrings = getSharedStrings(entries);
 
+  const formatDate = createBrazilianDateFormatter(entries);
   const mainResult = fillAndReorderSheet({
     entries,
     sheet: mainSheet,
@@ -710,6 +722,7 @@ export async function fillAndReorderEntryDatesInXlsx(
     entryIndex,
     sharedStrings,
     allowEmpty: false,
+    formatDate,
   })!;
 
   const warnings = [...mainResult.warnings];
@@ -721,6 +734,7 @@ export async function fillAndReorderEntryDatesInXlsx(
       entryIndex,
       sharedStrings,
       allowEmpty: true,
+      formatDate,
       fallbackDatesByNota: mainResult.fallbackDatesByNota,
     });
     if (fcpResult) {

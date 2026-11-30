@@ -13,6 +13,15 @@ class SimpleElement {
     this.attributes = new Map(Object.entries(attributes));
   }
 
+  cloneNode(deep = false): SimpleElement {
+    const clone = new SimpleElement(this.tagName, Object.fromEntries(this.attributes));
+    if (deep) {
+      clone.textContent = this.textContent;
+      clone.children = this.children.map((child) => child.cloneNode(true));
+    }
+    return clone;
+  }
+
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, String(value));
   }
