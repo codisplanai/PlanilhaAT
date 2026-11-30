@@ -975,3 +975,25 @@ test('AT Antecipado Regime Normal gera aba FCP sem data de entrada e valida faix
     /valores fiscais fora da faixa válida/,
   );
 });
+
+
+test('CT-e de carga ST homogênea com FCP herda alíquota base e mantém adicional separado', async () => {
+  const context = buildFcpContext({ simples: false, presetBebidas: true });
+  const key = chaveNfe('2601', 320);
+  const xml = xmlNfeItens({ numero: '320', chave: key, itens: [
+    { ncm: '22030000', cest: '0302103', cfop: '6403', xProd: 'CERVEJA PILSEN', vProd: '1000.00' },
+  ] });
+  const cte = buildCteXml({ numero: '3166', chave: chaveCte('2601',3166), vTPrest: '607.00', chavesNfe: [key] });
+  const result = await processFiscalLocally({
+    solicitacaoId: 'cte-fcp-homogeneo', periodoInicio: '2026-01-01', periodoFim: '2026-01-31',
+    context, input: { xmlFiles: [new File([xml], '320.xml'), new File([cte], 'cte3166.xml')] },
+  }, new Map(), loadTemplate);
+  const main = result.notasProcessadas.find(n => n.metadados_extras.tipo_documento === 'cte');
+  assert.ok(main);
+  assert.equal(main.a_dst_resolvida, 0.25);
+  const fcp = result.fcpRowsByDestination?.antecipacao_tributaria?.find(row => row.numero_nota === '3166');
+  assert.ok(fcp);
+  assert.equal(fcp.a_dst, 0.02);
+  assert.equal(fcp.a_ori, 0);
+  assert.equal(fcp.v_total, 607);
+});

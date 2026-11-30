@@ -50,6 +50,7 @@ import {
 } from './rules.ts';
 import { isUsoConsumoAtivo, matchEntryCfop, matchEntryDate } from './sources.ts';
 import { extractNfeNumberAndSeriesFromKey } from './xml.ts';
+import { manualMvaEngineValue, mvaReviewKey, validMvaDecision } from './mvaReview.ts';
 
 export interface TribCandidateForCte {
   mva: number;
@@ -84,9 +85,10 @@ export function evaluateNfeForCte(params: {
   entryRecords: EntrySheetRecord[];
   hasEntrySource: boolean;
   bonusDecisions?: Record<string, boolean>;
+  mvaDecisions?: LocalProcessingRequest['mvaDecisions'];
   forceUsoConsumo?: boolean;
 }): NfeCteContext {
-  const { note, context, entryRecords, hasEntrySource, bonusDecisions, forceUsoConsumo } = params;
+  const { note, context, entryRecords, hasEntrySource, bonusDecisions, mvaDecisions, forceUsoConsumo } = params;
   const chaveAcesso = cleanDigits(note.chaveAcesso);
 
   let entryDate = matchEntryDate(note, entryRecords);
@@ -161,7 +163,14 @@ export function evaluateNfeForCte(params: {
         hasOtherOrExcluded = true;
         continue;
       }
-      if (typeof decision === 'boolean') destination = decision ? 'antecipacao_parcial' : 'difal';
+      if (typeof decision === 'boolean') {
+          // Bonificação para revenda com ST escriturada (C170 CST 060)
+          // segue Tributária, sem confundir CST com imposto efetivamente pago.
+          const bonusSt = suffix === '910' && /^(?:[0-8])?60$/.test(item.cstSped ?? (note.origemExtracao === 'sped' ? item.cstIcms ?? '' : ''));
+          destination = decision
+            ? (bonusSt || (destination && TAX_SUBSTITUTION_DESTINATIONS.has(destination)) ? 'antecipacao_tributaria' : 'antecipacao_parcial')
+            : 'difal';
+        }
       bonusUsoConsumo = decision === false;
     }
 
@@ -229,10 +238,16 @@ export function evaluateNfeForCte(params: {
       } else {
         const mvaRes = resolveMvaForItem(context, item.ncm, item.cest, item.aOri, mvaColumn);
         if (mvaRes.status === 'pendente') {
-          hasOtherOrExcluded = true;
-          continue;
+          const decision = mvaDecisions?.[mvaReviewKey(note, item)];
+          if (!validMvaDecision(decision) || decision.mva === null) {
+            hasOtherOrExcluded = true;
+            continue;
+          }
+          itemMva = manualMvaEngineValue(decision.mva);
+          mvaPolicySource = 'manual: ' + decision.justificativa.trim();
+        } else {
+          itemMva = mvaRes.mva;
         }
-        itemMva = mvaRes.mva;
       }
       const temFcp = fcpAliquota > 0;
       somaTrib += pesoRateio;
@@ -534,7 +549,7 @@ function processCteTributaria(params: {
   if (vTotalCteTrib <= 0) return;
 
   const vBcCteTrib = ratearBaseCalculoCte(cte, vTotalCteTrib, ratioTrib, allTrib);
-  const aDstPadrao = resolveStandardDestinationRate(context, {
+  const defaultADst = resolveStandardDestinationRate(context, {
     itemNumero: 1,
     ncm: '',
     cest: '',
@@ -548,6 +563,13 @@ function processCteTributaria(params: {
     aOri: cte.aOri,
     vIcms: cte.vIcmsCte,
   }).aliquota;
+  // Quando toda a parcela ST do frete pertence a mercadorias FCP com
+  // alíquota base homogênea, herdar a alíquota da mercadoria (ex.: 25%).
+  // Preservar o critério legado para cargas ST heterogêneas.
+  const baseRates = new Set(allCandidates.map((cand) =>
+    roundRate(cand.aDst - (context.empresa.optante_simples_nacional ? cand.fcp : 0))));
+  const aDstPadrao = allCandidates.length > 0 && allCandidates.every((cand) => cand.fcp > 0)
+    && baseRates.size === 1 ? [...baseRates][0] : defaultADst;
   const percentualTrib = Math.round((ratioTrib * 100 + Number.EPSILON) * 10000) / 10000;
 
   if (context.empresa.optante_simples_nacional) {
