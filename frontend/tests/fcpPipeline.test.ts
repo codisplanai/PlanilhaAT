@@ -997,3 +997,76 @@ test('CT-e de carga ST homogênea com FCP herda alíquota base e mantém adicion
   assert.equal(fcp.a_ori, 0);
   assert.equal(fcp.v_total, 607);
 });
+
+test('coquetéis: CFOP de entrada e bonificação ST, MVA revisada e FCP do frete misto', async () => {
+  const context = buildFcpContext({ simples: false, regrasFcp: [makeFcpRule(19, '2206', 0.02)] });
+  context.regras_aliquotas.push({
+    id: 19, perfil_regras_id: 1, uf: 'BA', ncm: '2206', aliquota: 0.25,
+    parametros_extras: {}, criado_em: '', atualizado_em: '',
+  });
+  context.mva_anexo.push({
+    ncm: '22089', item: '3.19', cest: ['02.003.00'],
+    mva_original: [{ caso: null, valor: 29.04 }],
+    mva_ajustada: [{ caso: null, aliquotas: { '4': 69.7, '7': 64.39, '12': 55.56 } }],
+  });
+  const saleKey = chaveNfe('2601', 351);
+  const bonusKey = chaveNfe('2601', 352);
+  const item = { ncm: '22060090', cest: '0299900', cfop: '6101', xProd: 'BEBIDA COQUETEL', pIcms: '7.00' };
+  const sale = xmlNfeItens({ numero: '351', chave: saleKey, itens: [
+    { ...item, vProd: '100.00' }, { ...item, vProd: '700.00' }, { ...item, vProd: '200.00' },
+  ] });
+  const bonus = xmlNfeItens({ numero: '352', chave: bonusKey, itens: [
+    { ...item, cfop: '6910', vProd: '100.00' },
+  ] });
+  const cte = buildCteXml({ numero: '353', chave: chaveCte('2601',353), vTPrest: '121.00',
+    chavesNfe: [saleKey, bonusKey], pIcms: '0.00' });
+  const c170 = (num: number, code: string, total: string, cst: string, cfop: string) =>
+    `|C170|${num}|${code}||1,000|UN|${total}|0,00|0|${cst}|${cfop}||0,00|0,00|0,00|0,00|0,00|0,00|0|||0,00|0,00|0,00|`;
+  const c100 = (num: string, key: string, total: string) =>
+    `|C100|0|1|F1|55|00|1|${num}|${key}|10012026|15012026|${total}|0|0,00|0,00|${total}|0|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|0,00|`;
+  const sped = [
+    `|0000|019|0|01012026|31012026|EMPRESA TESTE|${EMPRESA_CNPJ}||BA|83592715|2927408|||A|1|`,
+    `|0150|F1|FORNECEDOR TESTE|1058|${FORNECEDOR_CNPJ}||SP|3550308||R|1||C|`,
+    '|0200|P1|COQUETEL|||UN|00|22060090||||||',
+    '|0200|P2|COQUETEL|||UN|00|22089000||||||',
+    c100('351', saleKey, '1000,00'),
+    c170(1, 'P1', '100,00', '000', '2102'),
+    c170(2, 'P2', '700,00', '060', '2403'),
+    c170(3, 'P1', '200,00', '060', '2403'),
+    c100('352', bonusKey, '100,00'),
+    c170(1, 'P1', '100,00', '060', '2910'),
+    '|9999|11|',
+  ].join('\n');
+  const request = {
+    solicitacaoId: 'cte-coquetel-mva', periodoInicio: '2026-01-01', periodoFim: '2026-01-31',
+    context, bonusDecisions: { [bonusKey]: true }, reviewPendingMva: true,
+    input: { xmlFiles: [new File([sale], '351.xml'), new File([bonus], '352.xml'), new File([cte], '353.xml')],
+      spedFiles: [new File([sped], 'sped.txt')] },
+  };
+  const pending = await processFiscalLocally(request, new Map(), loadTemplate);
+  const items = pending.preAnalysis?.itens_mva ?? [];
+  assert.equal(items.length, 3);
+  assert.ok(items.every(entry => entry.suggestions.some(s => s.value === 64.39)));
+  const decisions = Object.fromEntries(items.map(entry => [entry.key, {
+    mva: 64.39, justificativa: 'Enquadramento confirmado pelo analista no teste sintético.',
+  }]));
+  const result = await processFiscalLocally({ ...request, mvaDecisions: decisions }, new Map(), loadTemplate);
+  const main = result.rowsByDestination.antecipacao_tributaria ?? [];
+  const saleRows = main.filter(r => r.numero_nota.startsWith('351'));
+  assert.equal(saleRows.length, 1);
+  assert.equal(saleRows[0].v_total, 900);
+  const bonusRow = main.find(r => r.numero_nota === '352');
+  assert.ok(bonusRow);
+  assert.equal(bonusRow.v_total, 100);
+  const freight = main.find(r => r.numero_nota === '353');
+  assert.ok(freight);
+  assert.equal(freight.v_total, 110);
+  assert.equal(freight.a_dst, 0.25);
+  const fcp = result.fcpRowsByDestination?.antecipacao_tributaria ?? [];
+  assert.equal(fcp.length, 3);
+  assert.equal(fcp.find(r => r.numero_nota === '353')?.valor_devido, 3.62);
+  assert.equal(Math.round(fcp.reduce((sum,r) => sum + r.valor_devido, 0) * 100), 3650);
+  const artifact = result.artifacts.find(a => a.tipo === 'antecipacao_tributaria');
+  assert.ok(artifact);
+  assert.deepEqual((await readSheetValues(artifact.bytes, '01-2026 FCP')).visibleNames, ['01-2026','01-2026 FCP']);
+});

@@ -63,7 +63,7 @@ import {
 } from './cteProcessing.ts';
 import type { NfeCteContext } from './cteProcessing.ts';
 import { autopecasMvaSuggestions, resolveAutopecasMvaXml } from './autopecasMva.ts';
-import { manualMvaEngineValue, mvaReviewKey, validMvaDecision } from './mvaReview.ts';
+import { beverageMvaSuggestions, manualMvaEngineValue, mvaReviewKey, validMvaDecision } from './mvaReview.ts';
 import { stIntegralmenteCobertoPorItem, totalSemStXml } from './stXmlCalculation.ts';
 import {
   acceptsRetroactiveDifal,
@@ -1277,7 +1277,8 @@ export async function processFiscalLocally(
                 itemNumero: item.itemNumero, descricao: item.descricao, ncm: item.ncm, cest: item.cest,
                 cfop: item.cfop, aOri: originalAOri, aDst: effectiveADst, column: mvaColumn,
                 mvaXml: item.stXml?.mva ?? null, motivo: mvaResolution.motivo,
-                suggestions: autopecasMvaSuggestions(context,note,item,mvaColumn,originalAOri),
+                suggestions: [...autopecasMvaSuggestions(context,note,item,mvaColumn,originalAOri),
+                  ...beverageMvaSuggestions(context,item,mvaColumn,originalAOri)],
               });
               continue;
             }
