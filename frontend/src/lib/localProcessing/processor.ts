@@ -1277,6 +1277,12 @@ export async function processFiscalLocally(
                 itemNumero: item.itemNumero, descricao: item.descricao, ncm: item.ncm, cest: item.cest,
                 cfop: item.cfop, aOri: originalAOri, aDst: effectiveADst, column: mvaColumn,
                 mvaXml: item.stXml?.mva ?? null, motivo: mvaResolution.motivo,
+                regime: String(note.rawMetadata.crt ?? '') || (item.csosn ? 'CSOSN' : ''),
+                ufOrigem: note.ufEmitente, ufDestino: context.empresa.uf,
+                cst: item.cstIcms || item.csosn || item.cstSped || '',
+                descricaoConfiavel: item.descricaoConfiavel,
+                enquadramento: JSON.stringify([destination, mvaResolution.anexoItems, cfopResolution.reclassificado, item.stXml?.modalidade ?? null]),
+                competencia: note.dataEmissao.slice(0, 7), aOriEfetiva: aOri, reducao: itemReducao,
                 suggestions: [...autopecasMvaSuggestions(context,note,item,mvaColumn,originalAOri),
                   ...beverageMvaSuggestions(context,item,mvaColumn,originalAOri)],
               });
