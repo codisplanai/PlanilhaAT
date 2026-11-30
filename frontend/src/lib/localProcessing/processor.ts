@@ -617,7 +617,7 @@ function consolidateNoteGroups(params: {
     const cfopDetails = [...new Set(group.cfopResolutions.map((item) => item.motivo).filter(Boolean))].sort();
 
     const metadadosExtras: JsonObject = {
-      ...(note.rawMetadata.fornecedor_uso_consumo && Array.isArray(note.rawMetadata.fornecedor_uso_consumo_ncms) && group.items.some(item => (note.rawMetadata.fornecedor_uso_consumo_ncms as string[]).includes(item.ncm)) ? { fornecedor_uso_consumo: note.rawMetadata.fornecedor_uso_consumo } : {}),
+      ...(note.rawMetadata.fornecedor_uso_consumo && typeof note.rawMetadata.fornecedor_uso_consumo_ncms === 'string' && group.items.some(item => String(note.rawMetadata.fornecedor_uso_consumo_ncms).split(',').includes(item.ncm)) ? { fornecedor_uso_consumo: note.rawMetadata.fornecedor_uso_consumo } : {}),
       desdobramento: groups.size > 1,
       subitem_index: splitIndex,
       total_subitens_destino: group.items.length,
@@ -1058,7 +1058,7 @@ export async function processFiscalLocally(
     const mvaColumn = mvaColumnForNote(note);
     if (usageMode) {
       note.rawMetadata.fornecedor_uso_consumo = usageMode;
-      note.rawMetadata.fornecedor_uso_consumo_ncms = [...new Set(note.itens.filter(item => supplierUsageItemMatches(usageRule, item)).map(item => item.ncm))];
+      note.rawMetadata.fornecedor_uso_consumo_ncms = [...new Set(note.itens.filter(item => supplierUsageItemMatches(usageRule, item)).map(item => item.ncm))].join(',');
       diagnostic?.event('info', 'validacao', 'Fornecedor de uso e consumo: itens elegíveis direcionados para DIFAL.', { numeroNota: note.numeroNota, modo: usageMode, ncms: note.rawMetadata.fornecedor_uso_consumo_ncms });
     }
     const groups = new Map<string, Group>();
