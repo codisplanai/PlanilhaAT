@@ -130,6 +130,8 @@ export interface UsoConsumoPending {
   cnpj: string;
   fornecedor: string;
   quantidadeItens: number;
+  quantidadeItensNota?: number;
+  itens?: { ncm: string; descricao: string }[];
   valorTotal: number;
 }
 
