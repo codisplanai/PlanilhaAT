@@ -92,3 +92,47 @@ def test_rejeita_percentual_mva_fora_da_faixa():
                 "mva_revenda_antecipacao_tributaria": invalid,
             }
         )
+
+def test_memoria_mva_validacao_de_assinatura_e_vigencia():
+    import json
+    from app.api.endpoints.perfis_regras import MvaMemoryInput
+    signature = json.dumps(["83024200","","GONZO COM FURO","2403",0.07,0.205,"ajustada","3","MG","BA","00","AT",0.07,None,"NCM ausente",None,"","12345678000195","NORMAL"])
+    data = dict(assinatura=signature,mva=90.15,justificativa="Fundamento fiscal",vigencia_inicio="2026-11-01",vigencia_fim="2026-12-31")
+    assert MvaMemoryInput(**data).mva == 90.15
+    with pytest.raises(ValidationError):
+        MvaMemoryInput(**{**data,"vigencia_fim":"2026-10-01"})
+    with pytest.raises(ValidationError):
+        MvaMemoryInput(**{**data,"assinatura":"[]"})
+    with pytest.raises(ValidationError):
+        MvaMemoryInput(**{**data,"justificativa":"    "})
+
+def test_memoria_mva_persistencia_escopo_e_historico(client, db_session):
+    import json
+    from app.models.empresa import Empresa
+    from app.models.perfil_regras import PerfilRegras
+    perfil = PerfilRegras(nome="Memoria MVA", configuracoes_extras={"outro": True})
+    db_session.add(perfil)
+    db_session.flush()
+    empresa = Empresa(cnpj="12345678000195", razao_social="Empresa", uf="BA", perfil_regras_id=perfil.id)
+    db_session.add(empresa)
+    db_session.commit()
+    url = f"/api/v1/perfis-regras/{perfil.id}"
+    signature = json.dumps(["83024200","","GONZO COM FURO","2403",0.07,0.205,"ajustada","3","MG","BA","00","AT",0.07,None,"NCM ausente",None,"","12345678000195","NORMAL"])
+    rule = dict(assinatura=signature,mva=90.15,justificativa="Fundamento fiscal",vigencia_inicio="2026-11-01",vigencia_fim="2026-12-31")
+    payload = {"empresa_id": empresa.id, "escopo": "empresa", "regras": [rule]}
+    assert client.post(url+"/memoria-mva",json={**payload,"empresa_id":999999}).status_code == 404
+    response = client.post(url+"/memoria-mva",json=payload)
+    assert response.status_code == 200, response.text
+    saved = response.json()["configuracoes_extras"]["memoria_fiscal_mva"][0]
+    assert saved["empresa_id"] == empresa.id and saved["criado_por"] and saved["criado_em"]
+    response = client.post(url+"/memoria-mva",json=payload)
+    assert len(response.json()["configuracoes_extras"]["memoria_fiscal_mva"]) == 1
+    response = client.put(url,json={"configuracoes_extras":{"memoria_fiscal_mva":[],"outro":False}})
+    assert response.json()["configuracoes_extras"]["memoria_fiscal_mva"][0]["id"] == saved["id"]
+    duplicate = client.post(url+"/duplicar",json={"nome":"Copia sem memoria"})
+    assert duplicate.status_code == 201, duplicate.text
+    assert "memoria_fiscal_mva" not in duplicate.json()["configuracoes_extras"]
+    response = client.post(url+"/memoria-mva/"+saved["id"]+"/desativar")
+    assert response.status_code == 200, response.text
+    disabled = response.json()["configuracoes_extras"]["memoria_fiscal_mva"][0]
+    assert not disabled["ativo"] and disabled["desativado_por"] and disabled["desativado_em"]

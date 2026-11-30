@@ -41,7 +41,31 @@ export interface MvaAntecipacaoTributariaConfig extends JsonObject {
   };
 }
 
+export interface MvaMemoryInput {
+  assinatura: string;
+  mva: number;
+  justificativa: string;
+  vigencia_inicio: string;
+  vigencia_fim: string;
+}
+export interface MvaMemoryRule extends MvaMemoryInput {
+  id: string;
+  perfil_id: number;
+  empresa_id: number | null;
+  ativo: boolean;
+  criado_por: string;
+  criado_por_nome: string;
+  criado_em: string;
+  desativado_por?: string;
+  desativado_em?: string;
+}
+export interface MvaMemoryBatch {
+  escopo: 'empresa' | 'perfil';
+  empresa_id: number;
+  regras: MvaMemoryInput[];
+}
 export interface PerfilConfiguracoesExtras extends JsonObject {
+  memoria_fiscal_mva?: MvaMemoryRule[];
   limitar_a_ori_reducoes?: boolean;
   politica_aliquotas_iguais_parcial?: Record<string, boolean> | boolean;
   politica_aliquotas_iguais_ufs?: string[];

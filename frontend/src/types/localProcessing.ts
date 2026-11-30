@@ -107,6 +107,18 @@ export interface MvaPending {
   mvaXml: number | null;
   motivo: string;
   suggestions: Array<{ label: string; value: number }>;
+  /** Fiscal context used only for conservative review grouping. */
+  regime?: string;
+  ufOrigem?: string;
+  ufDestino?: string;
+  cst?: string;
+  descricaoConfiavel?: boolean;
+  enquadramento?: string;
+  competencia?: string;
+  aOriEfetiva?: number;
+  reducao?: number | null;
+  assinaturaMemoria?: string;
+  dataEmissao?: string;
 }
 export type MvaDecision = { mva: number | null; justificativa: string };
 
