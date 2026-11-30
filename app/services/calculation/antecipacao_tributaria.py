@@ -5,7 +5,8 @@ from app.services.calculation.base import BaseCalculator, CalculationResult, rou
 class AntecipacaoTributariaCalculator(BaseCalculator):
     """
     Cálculo de Antecipação Tributária (com encerramento de fase / ST):
-      Base ST = (V.Total + IPI_Despesas) * (1 + MVA) [se MVA for configurado], ou V.Total
+      Base ST = V.Total * (1 + MVA) [se MVA for configurado], ou V.Total.
+      V.Total já inclui o IPI; IPI_Despesas é informado separadamente para conferência.
       Débito = Base ST × A.DST
       Crédito = Base de Cálculo × A.ORI
       Valor Devido = Débito − Crédito
@@ -29,11 +30,9 @@ class AntecipacaoTributariaCalculator(BaseCalculator):
         except Exception:
             mva = Decimal("0.0")
 
-        # Se houver MVA, adiciona sobre (v_total + ipi_despesas)
-        if mva > 0:
-            base_st = (v_total + ipi_despesas) * (Decimal("1.0") + mva)
-        else:
-            base_st = v_total + ipi_despesas if ipi_despesas > 0 else v_total
+        # O valor total recebido do extrator já inclui IPI e despesas.
+        # Não somar o IPI novamente na base ST (inclusive FCP separado).
+        base_st = v_total * (Decimal("1.0") + mva) if mva > 0 else v_total
 
         reducao_raw = params.get("reducao")
         reducao = Decimal("0.0")

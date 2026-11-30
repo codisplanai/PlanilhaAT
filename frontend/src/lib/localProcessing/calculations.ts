@@ -54,9 +54,8 @@ export function calculateTax(
     let reducao = Number(input.reducao ?? 0);
     if (!Number.isFinite(reducao) || reducao < 0) reducao = 0;
     if (reducao > 1) reducao /= 100;
-    const baseStCheia = mva > 0
-      ? (vTotal + ipiDespesas) * (1 + mva)
-      : (ipiDespesas > 0 ? vTotal + ipiDespesas : vTotal);
+    // O valor total já inclui IPI e despesas; não duplicar o IPI na base ST.
+    const baseStCheia = mva > 0 ? vTotal * (1 + mva) : vTotal;
     const baseSt = reducao > 0 ? baseStCheia * (1 - reducao) : baseStCheia;
     const debito = roundCurrency(baseSt * aDst);
     const credito = roundCurrency(baseCalculo * aOri);
