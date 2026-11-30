@@ -42,6 +42,7 @@ import {
   resolveDestinationRate,
   resolveFcp,
   resolveMvaForItem,
+  resolveOriginRate,
   resolveRevendaMva,
   resolveStandardDestinationRate,
   resolveTributariaReduction,
@@ -50,7 +51,7 @@ import {
 } from './rules.ts';
 import { isUsoConsumoAtivo, matchEntryCfop, matchEntryDate } from './sources.ts';
 import { extractNfeNumberAndSeriesFromKey } from './xml.ts';
-import { manualMvaEngineValue, mvaReviewKey, validMvaDecision } from './mvaReview.ts';
+import { manualMvaEngineValue, mvaReviewKey, validMvaDecision, mvaMemorySignature, resolveMvaMemory } from './mvaReview.ts';
 
 export interface TribCandidateForCte {
   mva: number;
@@ -238,13 +239,19 @@ export function evaluateNfeForCte(params: {
       } else {
         const mvaRes = resolveMvaForItem(context, item.ncm, item.cest, item.aOri, mvaColumn);
         if (mvaRes.status === 'pendente') {
-          const decision = mvaDecisions?.[mvaReviewKey(note, item)];
+          const manual = mvaDecisions?.[mvaReviewKey(note, item)];
+          const infCompl = item.aOri>0 ? 0 : (note.aliqCreditoIcmsInfCompl??0);
+          const effectiveOrigin = resolveOriginRate(context,destination,infCompl>0?infCompl:aOri,effectiveADst,rate.origem).aOri;
+          const signature = mvaMemorySignature({context,note,item,destination,column:mvaColumn,anexoItems:mvaRes.anexoItems,
+            aOri:effectiveOrigin,aDst:effectiveADst,reducao:itemReducao,motivo:mvaRes.motivo,reclassificado:cfopResolution.reclassificado});
+          const memory = !validMvaDecision(manual) ? resolveMvaMemory(context,signature,note.dataEmissao.slice(0,10)) : undefined;
+          const decision = validMvaDecision(manual) ? manual : memory ? {mva:memory.mva,justificativa:memory.justificativa} : undefined;
           if (!validMvaDecision(decision) || decision.mva === null) {
             hasOtherOrExcluded = true;
             continue;
           }
           itemMva = manualMvaEngineValue(decision.mva);
-          mvaPolicySource = 'manual: ' + decision.justificativa.trim();
+          mvaPolicySource = memory ? 'memoria_fiscal:'+memory.id+' — '+memory.justificativa : 'manual: ' + decision.justificativa.trim();
         } else {
           itemMva = mvaRes.mva;
         }

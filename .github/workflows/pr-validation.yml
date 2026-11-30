@@ -150,6 +150,7 @@ jobs:
           tests/test_fcp_pipeline.py
           tests/test_cte_pipeline.py
           tests/test_camada8_excel_formulas.py
+          tests/test_perfil_mva_config.py
 
       - name: Enforce zero-upload fiscal processing on release PRs
         if: github.base_ref == 'main'

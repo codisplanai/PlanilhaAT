@@ -297,3 +297,26 @@ test('revisão interativa pausa sem persistir e retoma com decisão expressa por
   // interrompe na etapa seguinte, comprovando que a decisão foi aplicada.
   await assert.rejects(processFiscalLocally({...req,mvaDecisions:{[key]:{mva:90.15,justificativa:'MVA conferida'}}},new Map()),/template ativo/);
 });
+
+test('processamento real recupera decisão de MVA de XML idêntico e não reaplica fora da vigência',async()=>{
+  const { installDomParserPolyfill } = await import('./domPolyfill.ts');
+  installDomParserPolyfill();
+  const { xmlNfe } = await import('./localFixtures.ts');
+  const ctx=context();
+  const xml=xmlNfe('705','35260311222333000181550010000007051000007051','1000.00','2026-03-10','6405')
+    .replace('21069090','87149990');
+  const req={solicitacaoId:'mva-memoria-xml',periodoInicio:'2026-03-01',periodoFim:'2026-03-31',
+    context:ctx,input:{xmlFiles:[new File([xml],'nf.xml')],entrySheet:null},reviewPendingMva:true};
+  const first=await processFiscalLocally(req,new Map());
+  assert.equal(first.preAnalysis.itens_mva?.length,1);
+  const signature=first.preAnalysis.itens_mva![0].assinaturaMemoria;
+  assert.ok(signature);
+  ctx.perfil.configuracoes_extras.memoria_fiscal_mva=[{id:'regra-1',perfil_id:1,empresa_id:1,ativo:true,assinatura:signature!,
+    mva:90.15,justificativa:'Fundamento fiscal',vigencia_inicio:'2026-03-01',vigencia_fim:'2026-03-31',
+    criado_por:'user',criado_por_nome:'Analista',criado_em:'2026-03-10'}];
+  await assert.rejects(processFiscalLocally(req,new Map()),/template ativo/);
+  ctx.perfil.configuracoes_extras.memoria_fiscal_mva[0].vigencia_fim='2026-03-09';
+  const expired=await processFiscalLocally(req,new Map());
+  assert.equal(expired.preAnalysis.itens_mva?.length,1);
+  assert.ok(expired.preAnalysis.itens_mva![0].suggestions.some(s=>s.label.includes('vencida')));
+});
