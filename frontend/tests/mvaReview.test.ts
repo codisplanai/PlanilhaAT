@@ -27,16 +27,37 @@ const pending = (key:string, overrides:Partial<MvaPending> = {}): MvaPending => 
   cst:'00', descricaoConfiavel:true, enquadramento:'AT', competencia:'2026-11',
   aOriEfetiva:0.07, reducao:null, ...overrides,
 });
-test('agrupa dimensões em polegadas, não produtos fiscalmente incompatíveis',()=>{
+test('agrupa dimensões em polegadas, não contextos fiscalmente incompatíveis',()=>{
   const variants:Partial<MvaPending>[] = [
-    {descricao:'GONZO PASSANTE 5/8" COM FURO'}, {cest:'0100100'}, {aOri:0.12}, {aDst:0.19},
+    {cest:'0100100'}, {aOri:0.12}, {aDst:0.19},
     {regime:'2'}, {column:'original'}, {cfop:'2401'}, {competencia:'2026-12'},
     {enquadramento:'OUTRO'}, {descricaoConfiavel:false}, {regime:''}, {mvaXml:50},
-    {ufOrigem:'SP'}, {reducao:0.1}, {cst:'20'}, {aOriEfetiva:0.1},
+    {ufOrigem:'SP'}, {ufDestino:'SE'}, {reducao:0.1}, {cst:'20'}, {aOriEfetiva:0.1},
+    {motivo:'PMPF ou preço sugerido'}, {descricao:''}, {ncm:'22060090'},
   ];
   const groups=groupMvaPendencies([pending('a'),pending('b',{descricao:'GONZO NAO PASSANTE 1 1/4" COM FURO'}),...variants.map((v,i)=>pending(String(i),v))]);
   assert.equal(groups.length,variants.length+1);
   assert.deepEqual(groups[0].items.map(p=>p.key),['a','b']);
+});
+test('agrupa bebidas com sabores e embalagens diferentes sem aplicar MVA automaticamente',()=>{
+  const descriptions=[
+    'SYN GALAXY LEMON 24X275ML VD BEB ALC BX CA GAS',
+    'SYN ICE KIWI 24X300ML PET COQUETEL',
+    'SYN ICE LEMON 24X300ML PET COQUETEL',
+    'SYN ICE MORANGO 24X300ML PET COQUETEL',
+    'SYN ICE TROPICAL 24X300ML PET COQUETEL',
+  ];
+  const items=descriptions.map((descricao,i)=>pending(String(i),{
+    descricao,ncm:'22060090',cest:'0299900',cfop:'6403',aDst:0.25,
+  }));
+  const groups=groupMvaPendencies(items);
+  assert.equal(groups.length,1);
+  assert.equal(groups[0].items.length,5);
+  assert.equal(groups[0].family,'Descrições variadas — conferir itens');
+  assert.deepEqual(groups[0].items.map(p=>p.descricao),descriptions);
+  assert.deepEqual(batchMvaDecisions(groups[0],['0','1','3','4'],undefined),{});
+  const d={mva:90.15,justificativa:'Fundamento fiscal'};
+  assert.deepEqual(batchMvaDecisions(groups[0],['0','1','3','4'],d),{'0':d,'1':d,'3':d,'4':d});
 });
 test('decisão em lote respeita seleção e validação, inclusive manter pendente',()=>{
   const [group]=groupMvaPendencies([pending('a'),pending('b')]);
