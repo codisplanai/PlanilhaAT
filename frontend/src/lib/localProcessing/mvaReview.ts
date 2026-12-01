@@ -47,8 +47,8 @@ export function beverageMvaSuggestions(
   }));
 }
 
-/** Only remove explicit inch measurements for review suggestions; never use this
- * family signature as authority to auto-apply a tax rule. */
+/** Normalize the display label only; descriptions do not define fiscal groups
+ * and this family must never be used to auto-apply a tax rule. */
 export function mvaDescriptionFamily(description: string): string {
   return normalizeDescription(description.replace(/\b\d+(?:\s+\d+\/\d+|\/\d+|[.,]\d+)?\s*(?:"|″|\bPOL(?:EGADAS?)?\b)/gi, ' '));
 }
@@ -65,11 +65,14 @@ export function groupMvaPendencies(items: MvaPending[]): MvaReviewGroup[] {
       item.ncm, item.cest || '', item.cfop, item.aOri, item.aDst, item.column,
       item.regime, item.ufOrigem, item.ufDestino, item.cst || '', item.enquadramento,
       item.competencia, item.aOriEfetiva ?? null, item.reducao ?? null, item.motivo,
-      family, item.mvaXml,
+      item.mvaXml,
     ]) : JSON.stringify(['individual', item.key]);
     const existing = groups.get(key);
-    if (existing) existing.items.push(item);
-    else groups.set(key, {key, family, items: [item]});
+    if (existing) {
+      existing.items.push(item);
+      // Do not describe a mixed group using the first product's name.
+      if (existing.family !== family) existing.family = 'Descrições variadas — conferir itens';
+    } else groups.set(key, {key, family, items: [item]});
   }
   return [...groups.values()];
 }
