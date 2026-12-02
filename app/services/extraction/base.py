@@ -36,6 +36,9 @@ class ExtractedItemNF(BaseModel):
     cst_sped: Optional[str] = None  # CST do C170, não substitui o CST autorizativo
     csosn: Optional[str] = None  # Código de Situação da Operação no Simples Nacional (ex: 101, 102, 500)
     v_desc: Decimal = Decimal("0.00")  # Desconto comercial destacado no item (tag vDesc)
+    # C190: preservar valores escriturados para a composição específica do DIFAL.
+    v_opr_c190: Optional[Decimal] = None
+    v_ipi_c190: Optional[Decimal] = None
 
 class ExtractedNFData(BaseModel):
     chave_acesso: str = ""

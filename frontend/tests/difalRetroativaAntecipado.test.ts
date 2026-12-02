@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { installDomParserPolyfill } from './domPolyfill.ts';
 import { buildContext, chave, processar, spedJaneiro, xmlNfe } from './localFixtures.ts';
 import { routePaidEarlyDestination } from '../src/lib/localProcessing/rules.ts';
+import { calculateTax } from '../src/lib/localProcessing/calculations.ts';
 
 installDomParserPolyfill();
 
@@ -116,3 +117,31 @@ test('pré-análise do Simples não lista bonificação retroativa', async () =>
   });
   assert.ok(!result.preAnalysis.notas_bonificacao.some((nota) => nota.chave_acesso === CHAVE_970));
 });
+
+test('DIFAL: XML com vBC incluindo IPI mantém total e separa a base econômica', async () => {
+  const xml = xmlNfe('901', CHAVE_901, '1000.00', '2026-01-10', '6556')
+    .replace('<vNF>1000.00</vNF>', '<vIPI>100.00</vIPI><vNF>1100.00</vNF>')
+    .replaceAll('<vBC>1000.00</vBC>', '<vBC>1100.00</vBC>')
+    .replace('</ICMS></imposto>', '</ICMS><IPI><IPITrib><vIPI>100.00</vIPI></IPITrib></IPI></imposto>');
+  const result = await processar(buildContext(), { xmls: [['901.xml', xml]] });
+  const row = result.rowsByDestination.difal?.[0];
+  assert.ok(row);
+  assert.equal(row.v_total, 1100);
+  assert.equal(row.base_calculo, 1000);
+  assert.equal(row.ipi_despesas, 100);
+  assert.equal(row.credito, 120);
+});
+
+for (const destination of ['difal', 'difal_antecipado'] as const) {
+  test(`${destination}: IPI não é somado duas vezes no cálculo`, () => {
+    const input = { vTotal: 1100, baseCalculo: 1000, ipiDespesas: 100, aOri: 0.12, aDst: 0.205 };
+    const normal = calculateTax(destination, input);
+    assert.equal(normal.credito, 120);
+    assert.equal(normal.detalhes.base_st, 1232.7);
+    assert.equal(normal.debito, 252.7);
+    const simples = calculateTax(destination, { ...input, aliqSimples: 'S' });
+    assert.equal(simples.detalhes.base_st, 1383.65);
+    const numerico = calculateTax(destination, { ...input, aliqSimples: '3.59' });
+    assert.equal(numerico.detalhes.base_st, 1338.49);
+  });
+}

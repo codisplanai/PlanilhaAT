@@ -107,6 +107,7 @@ export function parseSped(text: string, filename: string): SpedParseResult {
           descricao: `Item Analítico C190 #${index + 1} (CFOP ${row.cfop})`,
           descricaoConfiavel: false,
           vItem: row.vOpr,
+          vOprC190: row.vOpr,
           vTotal: row.vOpr + row.vIpi,
           baseCalculo: row.baseCalculo,
           baseCalculoXml: row.baseCalculo,
