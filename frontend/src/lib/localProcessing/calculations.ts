@@ -80,13 +80,15 @@ export function calculateTax(
     const dstRate = aDst > 1 ? aDst / 100 : aDst;
     const oriRate = aOri > 1 ? aOri / 100 : aOri;
     const divisor = 1 - dstRate > 0 ? 1 - dstRate : 1;
+    // O valor contábil do RP-158 é o total da operação sem IPI.
+    const vContabil = roundCurrency(vTotal - ipiDespesas);
     let baseSt: number;
     let debito: number;
     let credito: number;
     let valorDevido: number;
 
     if (aliqSimples === 'S') {
-      baseSt = (vTotal + ipiDespesas) / divisor;
+      baseSt = vTotal / divisor;
       valorDevido = roundCurrency(baseSt * (dstRate - oriRate));
       debito = roundCurrency(baseSt * dstRate);
       credito = roundCurrency(baseSt * oriRate);
@@ -94,14 +96,14 @@ export function calculateTax(
       let creditoSimples = Number(aliqSimples.replace(',', '.'));
       if (!Number.isFinite(creditoSimples)) creditoSimples = 0;
       if (creditoSimples > 1) creditoSimples /= 100;
-      baseSt = ((vTotal + ipiDespesas) - vTotal * creditoSimples) / divisor;
+      baseSt = (vTotal - vContabil * creditoSimples) / divisor;
       valorDevido = roundCurrency(baseSt * (dstRate - oriRate));
       debito = roundCurrency(baseSt * dstRate);
       credito = debito - valorDevido;
     } else {
-      baseSt = ((vTotal + ipiDespesas) - vTotal * oriRate) / divisor;
+      baseSt = (vTotal - vContabil * oriRate) / divisor;
       debito = roundCurrency(baseSt * dstRate);
-      credito = roundCurrency(vTotal * oriRate);
+      credito = roundCurrency(vContabil * oriRate);
       valorDevido = debito - credito;
     }
 

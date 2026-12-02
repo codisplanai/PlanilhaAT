@@ -297,3 +297,38 @@ def test_difal_antecipado_linha_sem_data_entrada_e_a_ori_vazia():
     row = processed_note_to_row(nota)
     assert row["data_entrada"] is None
     assert row["a_ori"] is None
+
+
+@pytest.mark.parametrize("aliq_simples,base_st", [
+    ("N", "1232.70"), ("S", "1383.65"), ("3.59", "1338.49"),
+])
+def test_difal_com_ipi_nao_duplica_total(aliq_simples, base_st):
+    result = DifalCalculator().calculate(
+        v_total=Decimal("1100"), base_calculo=Decimal("1000"),
+        ipi_despesas=Decimal("100"), a_ori=Decimal("0.12"), a_dst=Decimal("0.205"),
+        parametros_extras={"aliq_simples": aliq_simples},
+    )
+    assert Decimal(result.detalhes["base_st"]) == Decimal(base_st)
+    if aliq_simples == "N":
+        assert result.credito == Decimal("120.00")
+        assert result.debito == Decimal("252.70")
+
+
+def test_difal_template_ipi_separado_preserva_formulas(tmp_path):
+    output = str(tmp_path / "difal_ipi.xlsx")
+    TemplateFiller.fill_template(
+        template_path=TEMPLATE_PATH, mapping=DEFAULT_DIFAL_MAPPING,
+        rows_data=[{"numero_nota": "901", "v_total": Decimal("1100"),
+                    "base_calculo": Decimal("1000"), "ipi_despesas": Decimal("100"),
+                    "aliq_simples": "N", "a_dst": Decimal("20.5"), "a_ori": Decimal("12")}],
+        output_path=output,
+        header_info={"razao_social": "TESTE", "cnpj": "12345678000195", "competencia": "01/2026", "mes": 1},
+    )
+    original = openpyxl.load_workbook(TEMPLATE_PATH, data_only=False)
+    generated = openpyxl.load_workbook(output, data_only=False)
+    ws = generated["JANEIRO"]
+    assert ws["E4"].value == 1000
+    assert ws["F4"].value == 100
+    FormulaGuard.verify_wb_integrity(FormulaGuard.extract_formula_map(original), generated)
+    original.close()
+    generated.close()

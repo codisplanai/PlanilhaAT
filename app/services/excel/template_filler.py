@@ -2,6 +2,7 @@ import copy
 import os
 import re
 from io import BytesIO
+from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional
 
 import openpyxl
@@ -111,6 +112,14 @@ class TemplateFiller:
             current_row = start_row + index
             row = dict(source_row)
             row.setdefault("item_index", index + 1)
+            # RP-158: o valor contábil E deve ser sem IPI, pois H já soma F.
+            # Não modificar fórmulas, mapeamentos de outros modelos ou registros persistidos.
+            rp158 = all(column_indices.get(field) == col for field, col in (
+                ("v_total", 5), ("ipi_despesas", 6), ("aliq_simples", 7),
+                ("a_dst", 9), ("a_ori", 10),
+            ))
+            if rp158 and row.get("v_total") is not None:
+                row["v_total"] = Decimal(str(row["v_total"])) - Decimal(str(row.get("ipi_despesas") or 0))
             written_cols: set[int] = set()
             for field_name, column_index in column_indices.items():
                 raw_value = row.get(field_name)

@@ -1316,6 +1316,14 @@ class ProcessingPipelineService:
             if v_bc_grupo <= Decimal("0.00"):
                 v_bc_grupo = v_total_grupo - ipi_despesas_grupo
 
+            if destino_grupo in DESTINOS_DIFAL:
+                # C190 já inclui IPI no valor da operação; não inferir IPI pela diferença de bases.
+                ipi_despesas_grupo = sum((it.v_ipi_c190 if it.v_ipi_c190 is not None else it.ipi_despesas for it in itens_objs), Decimal("0.00"))
+                if not usar_total_nota:
+                    v_total_grupo = sum((it.v_opr_c190 if it.v_opr_c190 is not None else it.v_total for it in itens_objs), Decimal("0.00"))
+                # A base sem IPI é distinta da base por dentro calculada na planilha.
+                v_bc_grupo = v_total_grupo - ipi_despesas_grupo
+
             ncm_grupo = itens_objs[0].ncm if itens_objs else ""
             cfop_grupo = itens_objs[0].cfop if itens_objs else ""
             descricao_grupo = (
