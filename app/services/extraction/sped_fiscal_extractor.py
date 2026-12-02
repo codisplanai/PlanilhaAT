@@ -208,6 +208,8 @@ class SpedFiscalExtractor:
                         descricao=f"Item Analítico C190 #{idx} (CFOP {c190.get('cfop', '')})",
                         descricao_confiavel=False,
                         v_item=c190["v_opr"],
+                        v_opr_c190=c190["v_opr"],
+                        v_ipi_c190=c190["v_ipi_destacado"],
                         v_total=c190["v_opr"] + c190["v_ipi"],
                         base_calculo=c190["base_calculo"],
                         ipi_despesas=c190["v_ipi"],
@@ -512,7 +514,8 @@ class SpedFiscalExtractor:
                     "v_opr": vl_opr,
                     "base_calculo": bc_c190,
                     "v_icms": vl_icms,
-                    "v_ipi": ipi_c190
+                    "v_ipi": ipi_c190,
+                    "v_ipi_destacado": vl_ipi
                 })
 
         # Finalizar última nota fiscal se houver

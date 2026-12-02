@@ -433,13 +433,14 @@ function consolidateNoteGroups(params: {
     const splitIndex = splitByDestination.get(group.destination) ?? 1;
     const useNoteTotal = groups.size === 1 && classifiedItems === note.itens.length && note.vTotalNota > 0;
 
+    const isDifal = isDifalDestination(group.destination);
     const vTotal = useNoteTotal
       ? (TAX_SUBSTITUTION_DESTINATIONS.has(group.destination) ? totalSemStXml(note) : note.vTotalNota)
-      : group.items.reduce((sum, item) => sum + item.vTotal, 0);
+      : group.items.reduce((sum, item) => sum + (isDifal ? (item.vOprC190 ?? item.vTotal) : item.vTotal), 0);
     const originalBaseXml = useNoteTotal && note.vBcNota > 0
       ? note.vBcNota
       : group.items.reduce((sum, item) => sum + Number(item.baseCalculoXml ?? item.baseCalculo), 0);
-    const ipi = group.items.reduce((sum, item) => sum + item.ipiDespesas, 0);
+    const ipi = group.items.reduce((sum, item) => sum + (isDifal ? (item.vIpi ?? item.ipiDespesas) : item.ipiDespesas), 0);
     const maxBaseLiquida = Math.max(0, vTotal - ipi);
     let base = group.convenio5291Applied
       ? group.items.reduce((sum, item) => sum + Number(item.baseSemIpi ?? (item.vTotal - Number(item.vIpi ?? 0))), 0)
@@ -460,6 +461,10 @@ function consolidateNoteGroups(params: {
     if (descTotal > 0) base = maxBaseLiquida;
 
     if (base <= 0) base = vTotal - ipi;
+
+    // DIFAL: o total já contém o IPI; vBC do documento pode contê-lo também.
+    // A base econômica sem IPI não altera a base por dentro calculada pelo modelo.
+    if (isDifal) base = roundCurrency(vTotal - ipi);
 
     if (vTotal <= 0) {
       ignored.push(ignoredNote(note, `Valor total zerado ou sem valor comercial (R$ ${vTotal.toFixed(2)}).`));

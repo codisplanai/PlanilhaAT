@@ -67,6 +67,8 @@ export interface ExtractedItem {
   ipiDespesas: number;
   /** IPI isolado, necessário para não confundir redução de BC com despesa. */
   vIpi?: number;
+  /** Valor da operação C190, que já inclui IPI (apenas fallback analítico). */
+  vOprC190?: number;
   aOri: number;
   vIcms: number;
   /** Percentual de crédito do Simples (pCredSN); não equivale ao pICMS. */

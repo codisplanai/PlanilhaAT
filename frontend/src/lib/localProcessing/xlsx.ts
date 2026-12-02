@@ -1,4 +1,5 @@
 import type { EntrySheetRecord } from './domain';
+import { roundCurrency } from './calculations.ts';
 import { decodeUtf8OrWindows1252 } from './domain.ts';
 import type { LocalOutputRow, LocalTemplateDescriptor } from '../../types/localProcessing';
 import { readZip, writeZip } from './zip.ts';
@@ -895,10 +896,16 @@ export async function fillTemplateLocally(
   const sharedStrings = getSharedStrings(entries);
   const formatDate = createBrazilianDateFormatter(entries);
   const mainDoc = parseXml(originalSheetBytes, selected.path);
+  // RP-158: E (valor contábil sem IPI), F (IPI); H é fórmula protegida.
+  // Manter v_total bruto nos registros e adaptar somente a entrada desse layout.
+  const rp158 = (template.tipo === 'difal' || template.tipo === 'difal_antecipado')
+    && columnsMapping.v_total === 'E' && columnsMapping.ipi_despesas === 'F'
+    && columnsMapping.aliq_simples === 'G' && columnsMapping.a_dst === 'I' && columnsMapping.a_ori === 'J';
+  const exportRows = rp158 ? rows.map(row => ({ ...row, v_total: roundCurrency(row.v_total - (row.ipi_despesas ?? 0)) })) : rows;
   fillWorksheetDoc({
     doc: mainDoc,
     sharedStrings,
-    rows,
+    rows: exportRows,
     headerCell,
     header,
     startRow,
