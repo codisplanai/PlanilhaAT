@@ -64,7 +64,26 @@ export interface MvaMemoryBatch {
   empresa_id: number;
   regras: MvaMemoryInput[];
 }
+export interface BonusMemoryInput {
+  assinatura: string;
+  tributaria: boolean;
+  justificativa: string;
+  vigencia_inicio: string;
+  vigencia_fim: string;
+}
+export interface BonusMemoryRule extends BonusMemoryInput {
+  id: string;
+  perfil_id: number;
+  empresa_id: number;
+  ativo: boolean;
+  criado_por: string;
+  criado_por_nome: string;
+  criado_em: string;
+  desativado_por?: string;
+  desativado_em?: string;
+}
 export interface PerfilConfiguracoesExtras extends JsonObject {
+  memoria_fiscal_bonificacao?: BonusMemoryRule[];
   memoria_fiscal_mva?: MvaMemoryRule[];
   limitar_a_ori_reducoes?: boolean;
   politica_aliquotas_iguais_parcial?: Record<string, boolean> | boolean;
