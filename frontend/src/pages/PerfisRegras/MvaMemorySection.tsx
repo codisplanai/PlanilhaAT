@@ -22,7 +22,7 @@ export function MvaMemorySection({perfil}:{perfil:PerfilRegras}){
         try{const parts=JSON.parse(r.assinatura);description='NCM '+parts[0]+' · '+parts[2];}catch{/* show raw signature */}
         return <article key={r.id} className="rounded-lg border p-3 text-sm space-y-1">
           <p className="font-semibold">{description} · MVA {r.mva}%</p>
-          <p>{r.empresa_id===null?'Todo o perfil':'Empresa #'+r.empresa_id} · {r.vigencia_inicio} a {r.vigencia_fim} · {r.ativo?'Ativa':'Desativada'}</p>
+          <p>{r.empresa_id===null?'Todo o perfil':'Empresa #'+r.empresa_id} · {r.vigencia_inicio||r.vigencia_fim ? (r.vigencia_inicio||'Sem início')+' a '+(r.vigencia_fim||'Sem expiração') : 'Sem prazo de expiração'} · {r.ativo?'Ativa':'Desativada'}</p>
           <p>{r.justificativa}</p>
           <p className="text-xs text-slate-500">Registrada por {r.criado_por_nome} em {r.criado_em}</p>
           {r.ativo&&<Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={async()=>{

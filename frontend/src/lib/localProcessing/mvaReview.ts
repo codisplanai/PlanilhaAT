@@ -9,7 +9,7 @@ export function mvaReviewKey(note: ExtractedNote, item: ExtractedItem): string {
 }
 export function validMvaDecision(decision: MvaDecision | undefined): decision is MvaDecision {
   return !!decision && typeof decision.justificativa === 'string'
-    && decision.justificativa.trim().length >= 5 && decision.justificativa.length <= 500
+    && decision.justificativa.length <= 500
     && (decision.mva === null || (typeof decision.mva === 'number' && Number.isFinite(decision.mva)
       && decision.mva >= 0 && decision.mva <= 10000));
 }
@@ -116,8 +116,8 @@ export function matchingMvaMemory(context: LocalProcessingContext, signature: st
   if (!Array.isArray(rules)) return [];
   return rules.filter(r=>r && r.ativo===true && r.perfil_id===context.perfil.id
     && (r.empresa_id===null||r.empresa_id===context.empresa.id) && r.assinatura===signature
-    && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_inicio) && /^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_fim)
-    && (includeExpired ? r.vigencia_inicio<=date : (r.vigencia_inicio<=date && date<=r.vigencia_fim))
+    && (r.vigencia_inicio == null || (/^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_inicio) && r.vigencia_inicio<=date))
+    && (r.vigencia_fim == null || (/^\d{4}-\d{2}-\d{2}$/.test(r.vigencia_fim) && (includeExpired || date<=r.vigencia_fim)))
     && typeof r.mva==='number' && validMvaDecision({mva:r.mva,justificativa:r.justificativa}));
 }
 export function resolveMvaMemory(context: LocalProcessingContext, signature: string|undefined, date: string): MvaMemoryRule|undefined {

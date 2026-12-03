@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
-  HelpCircle,
+  ChevronDown,
+  ShoppingCart,
+  ArrowRight,
   Copy,
   Check,
   CheckCircle2,
-  XCircle,
+  Circle,
   Package,
   Building2,
-  FileSpreadsheet,
 } from 'lucide-react';
 import { Modal } from './ui/Modal';
 import { DanfeButton } from './DanfeButton';
 import { Button } from './ui/Button';
-import { Badge } from './ui/Badge';
 import { formatCurrency } from '../lib/formatters';
 import { useManagedTimeout } from '../hooks/useManagedTimeout';
 import { initialBonusDecisions } from '../lib/bonusDecisions';
@@ -43,22 +43,22 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
   // false = uso/consumo (DIFAL).
   const textos = industria
     ? {
-      titulo: 'Confirmação de Uso/Consumo (CFOP 6910, 6911, 6949)',
-      subtitulo: 'Empresa industrial: confirme quais mercadorias são para uso/consumo ou ativo (DIFAL). As demais serão ignoradas.',
+      titulo: 'Destinação de mercadorias — indústria',
+      subtitulo: 'Confirme os itens de uso, consumo ou ativo (DIFAL).',
       opcaoTrue: 'Ignorar',
-      opcaoFalse: 'Uso/Consumo (DIFAL)',
+      opcaoFalse: 'Uso e consumo',
       todasTrue: 'Marcar todas como Ignorar',
-      todasFalse: 'Marcar todas como Uso/Consumo (DIFAL)',
+      todasFalse: 'Marcar todas como Uso e consumo',
       resumoTrue: 'ignorada(s)',
       resumoFalse: 'para uso/consumo (DIFAL)',
     }
     : {
-      titulo: 'Destinação de Mercadorias (CFOP 6910, 6911, 6949)',
-      subtitulo: 'Defina se as mercadorias recebidas serão destinadas à revenda (Parcial ou Tributária) ou uso/consumo (DIFAL).',
+      titulo: 'Destinação de mercadorias',
+      subtitulo: 'Confirme a finalidade dos produtos recebidos.',
       opcaoTrue: 'Revenda',
-      opcaoFalse: 'Uso/Consumo (DIFAL)',
+      opcaoFalse: 'Uso e consumo',
       todasTrue: 'Marcar todas como Revenda',
-      todasFalse: 'Marcar todas como Uso/Consumo (DIFAL)',
+      todasFalse: 'Marcar todas como Uso e consumo',
       resumoTrue: 'para revenda',
       resumoFalse: 'para uso/consumo (DIFAL)',
     };
@@ -114,120 +114,112 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
     }
   };
 
-  const totalParaRevenda = Object.values(decisoes).filter(Boolean).length;
-  const totalNaoRevenda = linhas.length - totalParaRevenda;
+  const [expandedDetails, setExpandedDetails] = useState<Record<string, boolean>>({});
+  useEffect(() => { setExpandedDetails({}); }, [notas]);
+
+  const totalParaRevenda = linhas.filter(({key}) => decisoes[key] === true).length;
+  const totalNaoRevenda = linhas.filter(({key}) => decisoes[key] === false).length;
+  const totalRevisados = linhas.filter(({item,key}) =>
+    typeof decisoes[key] === 'boolean' &&
+    (industria || !decisoes[key] || item?.classificacao !== 'revisar' ||
+      typeof stDecisions[key + ':st'] === 'boolean')
+  ).length;
+  const restantes = linhas.length - totalRevisados;
+  const choiceClass = (selected: boolean) =>
+    'flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ' +
+    (selected ? 'border-emerald-600 bg-emerald-50/50 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50');
+  const cfopLabel = (cfop: string) => ['2910','6910'].includes(cfop) ? 'Bonificação' :
+    ['2911','6911'].includes(cfop) ? 'Amostra grátis' : ['2949','6949'].includes(cfop) ? 'Outras saídas' : 'Mercadoria';
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title={textos.titulo}
-      subtitle={textos.subtitulo}
-      maxWidth="4xl"
-    >
+    <Modal isOpen={isOpen} onClose={() => { if (!isProcessing) onClose(); }}
+      title={textos.titulo} subtitle={textos.subtitulo} maxWidth="4xl">
       <div className="space-y-4 text-slate-800">
-        {copyError && (
-          <p
-            role="status"
-            className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"
-          >
-            {copyError}
-          </p>
-        )}
-
-        {/* Banner Informativo */}
-        <div className="bg-blue-50/70 border border-blue-200/80 rounded-xl p-4 flex gap-3 text-xs sm:text-sm text-blue-900 leading-relaxed shadow-xs">
-          <HelpCircle className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="font-semibold text-blue-950">
-              Por que esta confirmação é necessária?
-            </p>
-            <p className="text-blue-800/90">
-              Mercadorias em <strong>bonificação (CFOP 6910 / 2910)</strong>,{' '}
-              <strong>amostra grátis (CFOP 6911 / 2911)</strong> ou{' '}
-              <strong>outras saídas (CFOP 6949 / 2949)</strong> destinadas para comercialização/revenda
-              serão classificadas entre <strong>Antecipação Parcial e Tributária</strong> conforme as regras fiscais. Caso sejam destinadas
-              ao uso ou consumo do estabelecimento, serão direcionadas para a <strong>Planilha de DIFAL</strong>.
-            </p>
+        {copyError && <p role="status" className="text-xs text-amber-800">{copyError}</p>}
+        <div className="space-y-2">
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
+            <span className="font-medium">Revisão dos itens</span>
+            <span aria-live="polite" className="text-slate-500">{totalRevisados} de {linhas.length} concluídos</span>
           </div>
+          <progress aria-label="Progresso da revisão" className="block h-1.5 w-full accent-emerald-600" value={totalRevisados} max={linhas.length || 1}/>
+          {linhas.length > 1 && <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs text-slate-500 mr-auto">Aplicar a todos</span>
+            <Button size="sm" type="button" variant="outline" disabled={isProcessing} onClick={() => handleSetAll(true)}>{textos.opcaoTrue}</Button>
+            <Button size="sm" type="button" variant="outline" disabled={isProcessing} onClick={() => handleSetAll(false)}>{textos.opcaoFalse}</Button>
+          </div>}
         </div>
-
-        {/* Ações em Massa */}
-        {linhas.length > 1 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-xs text-slate-500 font-medium">
-              {linhas.length} item(ns) / nota(s) para confirmação:
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleSetAll(true)}
-                className="text-xs text-emerald-700 hover:text-emerald-800 font-medium px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 transition-colors"
-              >
-                {textos.todasTrue}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSetAll(false)}
-                className="text-xs text-amber-700 hover:text-amber-800 font-medium px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100/80 border border-amber-200 transition-colors"
-              >
-                {textos.todasFalse}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Lista de Notas Fiscais */}
-        <div className="max-h-[380px] overflow-y-auto space-y-3 pr-1 divide-y divide-slate-100">
-          {linhas.map(({ nota, item, key }) => {
-            const isRevenda = Boolean(decisoes[key]);
-
-            return (
-              <div
-                key={key}
-                className={`p-3.5 rounded-xl border transition-all duration-150 ${
-                  isRevenda
-                    ? 'bg-emerald-50/30 border-emerald-300/80 shadow-2xs'
-                    : 'bg-amber-50/20 border-amber-200/80'
-                }`}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  {/* Informações da Nota */}
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                        <Package className="w-4 h-4 text-slate-500" />
-                        NF-e nº {nota.numero_nota}
-                        {nota.serie && <span className="text-slate-400 font-normal">Série {nota.serie}</span>}
-                      </span>
-                      {(item ? [item.cfop] : nota.cfops).map((cfop) => (
-                        <Badge key={cfop} size="sm" variant="purple">
-                          CFOP {cfop}
-                        </Badge>
-                      ))}
-                      <Badge
-                        size="sm"
-                        variant={nota.tem_credito ? 'success' : 'neutral'}
-                        dot
-                      >
-                        {nota.tem_credito ? 'Crédito destacado' : 'Sem crédito destacado'}
-                      </Badge>
-                    </div>
-
-                    {item && <div className="space-y-1 text-xs">
-                      <p className="font-semibold">Item {item.numero} — {item.descricao}</p>
-                      <p>NCM {item.ncm} · CEST {item.cest || 'não informado'}</p>
-                      {!industria && isRevenda && item.classificacao && <div>
-                        <p className="text-slate-600">{item.motivo}</p>
-                        {item.classificacao === 'revisar' ? <label className="block text-amber-800">
-                          Conferir enquadramento ST
-                          <select className="block w-full rounded border p-2 mt-1" value={typeof stDecisions[key + ':st'] === 'boolean' ? String(stDecisions[key + ':st']) : ''}
-                            onChange={e => { const value = e.target.value; setStDecisions(prev => { const next = { ...prev }; if (!value) delete next[key + ':st']; else next[key + ':st'] = value === 'true'; return next; }); }}>
-                            <option value="">Selecione o enquadramento</option>
-                            <option value="false">Antecipação Parcial</option>
-                            <option value="true">Antecipação Tributária</option>
-                          </select>
-                        </label> : <p className="font-medium">Indicação fiscal: {item.classificacao === 'tributaria' ? 'Tributária' : 'Parcial'} (sujeita às regras do perfil)</p>}
+        <div className="max-h-[48dvh] sm:max-h-[52dvh] overflow-y-auto space-y-3 pr-1">
+          {linhas.map(({nota,item,key}) => {
+            const isRevenda = decisoes[key] === true;
+            const isConsumo = decisoes[key] === false;
+            const cfops = item ? [item.cfop] : nota.cfops;
+            const needsSt = !industria && isRevenda && item?.classificacao === 'revisar';
+            const st = stDecisions[key + ':st'];
+            const detailOpen = Boolean(expandedDetails[key]);
+            return <article key={key} className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex flex-wrap justify-between gap-3">
+                <div className="flex-1 min-w-[160px] space-y-1">
+                  <p className="text-xs text-slate-500">NF-e {nota.numero_nota}{cfops.length === 1 ? ' · ' + cfopLabel(String(cfops[0])) : ''}{item ? ' · Item ' + item.numero : ''}</p>
+                  <p className="text-sm sm:text-base font-semibold text-slate-900 break-words">{item?.descricao || ('NF-e ' + nota.numero_nota)}</p>
+                  <p className="text-xs text-slate-600">{nota.nome_emitente || 'Fornecedor'}</p>
+                  <p className="text-xs text-slate-500">{item ? 'NCM ' + item.ncm + ' · ' : ''}CFOP {cfops.join(', ')}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-xs text-slate-500">{item ? 'Valor do item' : 'Valor da nota'}</p>
+                  <p className="font-bold text-slate-900 tabular-nums">{formatCurrency(item?.valor ?? nota.valor_total)}</p>
+                </div>
+              </div>
+              <div className="border-t border-slate-100 pt-3 space-y-2">
+                <p className="text-sm font-medium">Qual a destinação da mercadoria?</p>
+                <div role="group" aria-label="Destinação da mercadoria" className="grid grid-cols-2 gap-2">
+                  <button type="button" aria-pressed={isRevenda} disabled={isProcessing} onClick={() => handleToggle(key,true)} className={choiceClass(isRevenda)}>
+                    <span className="flex w-full items-center justify-between">
+                      {industria ? <Package className="h-4 w-4"/> : <ShoppingCart className="h-4 w-4"/>}
+                      {isRevenda ? <CheckCircle2 className="h-4 w-4 text-emerald-600"/> : <Circle className="h-4 w-4 text-slate-400"/>}
+                    </span>
+                    <span className="text-sm font-semibold">{textos.opcaoTrue}</span>
+                    <span className="text-xs text-slate-500">{industria ? 'Fora da apuração' : 'Parcial ou Tributária'}</span>
+                  </button>
+                  <button type="button" aria-pressed={isConsumo} disabled={isProcessing} onClick={() => handleToggle(key,false)} className={choiceClass(isConsumo)}>
+                    <span className="flex w-full items-center justify-between"><Building2 className="h-4 w-4"/>{isConsumo ? <CheckCircle2 className="h-4 w-4 text-emerald-600"/> : <Circle className="h-4 w-4 text-slate-400"/>}</span>
+                    <span className="text-sm font-semibold">{textos.opcaoFalse}</span><span className="text-xs text-slate-500">DIFAL</span>
+                  </button>
+                </div>
+              </div>
+              {needsSt && <div className="rounded-lg bg-slate-50 p-3 space-y-2">
+                <p className="text-sm font-medium">Confirme o enquadramento fiscal</p>
+                <div role="group" aria-label="Enquadramento fiscal" className="grid grid-cols-2 gap-2">
+                  {[false,true].map(value => <button key={String(value)} type="button" aria-pressed={st === value} disabled={isProcessing}
+                    onClick={() => setStDecisions(prev => ({...prev,[key + ':st']:value}))}
+                    className={'rounded-lg border px-2 py-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-blue-600 ' + (st === value ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700')}>
+                    {value ? 'Tributária' : 'Parcial'}
+                  </button>)}
+                </div>
+                <p className="text-xs text-slate-600">{item?.motivo}</p>
+              </div>}
+              {!industria && isRevenda && item?.classificacao && item.classificacao !== 'revisar' &&
+                <p className="text-xs text-slate-600">Indicação fiscal: {item.classificacao === 'tributaria' ? 'Tributária' : 'Parcial'} (conforme regras do perfil)</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" aria-expanded={detailOpen} onClick={() => setExpandedDetails(prev => ({...prev,[key]:!detailOpen}))}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 rounded focus-visible:ring-2 focus-visible:ring-blue-600">
+                  <ChevronDown className={'h-4 w-4 transition-transform ' + (detailOpen ? 'rotate-180' : '')}/> Detalhes fiscais
+                </button>
+                <DanfeButton chaveAcesso={nota.chave_acesso} numeroNota={nota.numero_nota} xmlFiles={xmlFiles}/>
+              </div>
+              {detailOpen && <div className="rounded-lg bg-slate-50 p-3 space-y-2 text-xs text-slate-600">
+                <p>{nota.serie ? 'Série ' + nota.serie + ' · ' : ''}{nota.tem_credito ? 'Crédito destacado' : 'Sem crédito destacado'}</p>
+                {item && <p>CEST: {item.cest || 'não informado'}</p>}
+                {nota.cnpj_emitente && <p>CNPJ: {nota.cnpj_emitente}</p>}
+                {nota.chave_acesso && <div className="flex items-center gap-2"><span className="break-all select-all">Chave: {nota.chave_acesso}</span>
+                  <button type="button" aria-label="Copiar chave de acesso" onClick={() => handleCopyChave(nota.chave_acesso)} className="shrink-0 rounded p-1 hover:bg-slate-200">
+                    {copiedKey === nota.chave_acesso ? <Check className="h-4 w-4 text-emerald-600"/> : <Copy className="h-4 w-4"/>}
+                  </button>
+                </div>}
+                <p>Sugestão do sistema: {nota.motivo_sugestao}</p>
+                {!industria && isRevenda && item?.classificacao !== 'revisar' && item?.motivo && <p>{item.motivo}</p>}
+                <p>O XML é enviado somente ao solicitar o DANFE. Consulta pela chave pode custar R$ 0,03.</p>
+              </div>}
+              {!industria && isRevenda && item && <fieldset disabled={isProcessing}>
                         {item.classificacao === 'revisar' && item.assinatura_memoria && item.data_emissao && typeof stDecisions[key+':st'] === 'boolean' && <div className="mt-2 rounded-lg border border-slate-200 p-2 space-y-2">
                           <label className="flex items-center gap-2 font-medium">
                             <input type="checkbox" checked={Boolean(memoryDrafts[key])} onChange={e=>{const checked=e.target.checked;setMemoryDrafts(prev=>{const next={...prev};if(checked)next[key]={justificativa:'',vigencia_fim:item.data_emissao!.slice(0,4)+'-12-31'};else delete next[key];return next;});}}/>
@@ -242,140 +234,20 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                             </label>
                           </>}
                         </div>}
-                      </div>}
-                    </div>}
-
-                    {/* Emitente */}
-                    <div className="text-xs text-slate-600 flex items-center gap-1.5 truncate">
-                      <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate font-medium text-slate-700">
-                        {nota.nome_emitente || 'Fornecedor'}
-                      </span>
-                      {nota.cnpj_emitente && (
-                        <span className="text-slate-400 shrink-0 font-mono text-[11px]">
-                          ({nota.cnpj_emitente})
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Chave de Acesso */}
-                    {nota.chave_acesso && (
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] text-slate-500 truncate select-all">
-                          Chave: {nota.chave_acesso}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyChave(nota.chave_acesso)}
-                          className="text-slate-400 hover:text-slate-700 transition-colors shrink-0"
-                          title="Copiar chave de acesso"
-                        >
-                          {copiedKey === nota.chave_acesso ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="pt-1">
-                      <DanfeButton chaveAcesso={nota.chave_acesso} numeroNota={nota.numero_nota} xmlFiles={xmlFiles} />
-                      <p className="mt-1 text-[10px] text-slate-500">O XML é enviado somente ao solicitar o DANFE. Busca apenas pela chave pode custar R$ 0,03.</p>
-                    </div>
-
-                    {/* Motivo da Sugestão */}
-                    <div className="text-[11px] text-slate-500 italic">
-                      Sugestão do sistema: {nota.motivo_sugestao}
-                    </div>
-                  </div>
-
-                  {/* Valor e Botões de Ação */}
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                    <div className="text-right">
-                      <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold block">
-                        Valor dos Itens
-                      </span>
-                      <span className="font-bold text-slate-900 text-sm sm:text-base">
-                        {formatCurrency(item?.valor ?? nota.valor_total)}
-                      </span>
-                    </div>
-
-                    {/* Alternância Revenda vs Uso/Consumo */}
-                    <div className="inline-flex rounded-lg p-0.5 bg-slate-100/90 border border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => handleToggle(key, true)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all select-none ${
-                          isRevenda
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        {textos.opcaoTrue}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggle(key, false)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all select-none ${
-                          !isRevenda
-                            ? 'bg-amber-600 text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        {textos.opcaoFalse}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
+              </fieldset>}
+            </article>;
           })}
         </div>
-
         {memoryInvalid && <p role="status" className="text-xs text-amber-800">Informe justificativa fiscal e vigência válida para salvar a memória.</p>}
-        {faltamRevisoes && <p role="status" className="text-xs text-amber-800">Confirme o enquadramento dos itens de revenda destacados antes de continuar.</p>}
-        {/* Resumo e Botões de Rodapé */}
-        <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="text-xs text-slate-600">
-            {industria ? (
-              <>
-                <span className="font-semibold text-amber-700">{totalNaoRevenda}</span> {textos.resumoFalse}
-                {' • '}
-                <span className="font-semibold text-slate-700">{totalParaRevenda}</span> {textos.resumoTrue}
-              </>
-            ) : (
-              <>
-                <span className="font-semibold text-emerald-700">{totalParaRevenda}</span> {textos.resumoTrue}
-                {' • '}
-                <span className="font-semibold text-amber-700">{totalNaoRevenda}</span> {textos.resumoFalse}
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2.5 w-full sm:w-auto">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={isProcessing}
-              className="flex-1 sm:flex-initial"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => onConfirm({ ...decisoes, ...stDecisions }, memorias)}
-              disabled={faltamRevisoes || memoryInvalid || isProcessing}
-              isLoading={isProcessing}
-              leftIcon={<FileSpreadsheet className="w-4 h-4" />}
-              className="flex-1 sm:flex-initial"
-            >
-              Confirmar e Gerar Planilha
-            </Button>
+        <div className="border-t border-slate-200 pt-3 space-y-3">
+          <p role="status" className="text-sm text-slate-600">{restantes ? restantes + (restantes === 1 ? ' item aguardando revisão' : ' itens aguardando revisão') : 'Todos os itens revisados'}{faltamRevisoes ? ' — confirme o enquadramento fiscal.' : ''}</p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">{totalParaRevenda} {textos.resumoTrue} · {totalNaoRevenda} {textos.resumoFalse}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={isProcessing} onClick={onClose}>Cancelar</Button>
+              <Button type="button" variant="primary" disabled={restantes > 0 || faltamRevisoes || memoryInvalid || isProcessing} isLoading={isProcessing}
+                onClick={() => onConfirm({...decisoes,...stDecisions},memorias)} leftIcon={<ArrowRight className="w-4 h-4"/>}>Confirmar e continuar</Button>
+            </div>
           </div>
         </div>
       </div>
