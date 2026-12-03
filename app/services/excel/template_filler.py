@@ -112,7 +112,7 @@ class TemplateFiller:
             current_row = start_row + index
             row = dict(source_row)
             row.setdefault("item_index", index + 1)
-            if "reducao" in column_indices and "red" in column_indices:
+            if all(field in column_indices for field in ("mva", "reducao", "red")):
                 reduction = row.get("reducao")
                 try:
                     reduction = Decimal(str(reduction)) if reduction is not None else None
@@ -213,6 +213,8 @@ class TemplateFiller:
 
             # Clona antes do preenchimento e antes da remoção das abas extras.
             fcp_worksheet = workbook.copy_worksheet(worksheet) if fcp_rows else None
+            if fcp_worksheet is not None:
+                fcp_worksheet.protection = copy.copy(worksheet.protection)
 
             # Preservação de logo/imagem: se a aba selecionada não tiver imagens mas outra aba contiver,
             # transfere para ela; e replica em bytes independentes para a aba FCP clonada.

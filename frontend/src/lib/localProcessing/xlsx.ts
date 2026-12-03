@@ -650,7 +650,7 @@ function fillWorksheetDoc(params: {
     const rowIndex = startRow + index;
     const row = ensureRow(doc, sheetData, rowIndex);
     const sourceRecord = { ...source } as unknown as Record<string, unknown>;
-    if (columnsMapping.reducao && columnsMapping.red) {
+    if (columnsMapping.mva && columnsMapping.reducao && columnsMapping.red) {
       const reduction = source.reducao;
       const applied = typeof reduction === 'number' && Number.isFinite(reduction) && reduction > 0;
       sourceRecord.reducao = applied ? reduction : null;
