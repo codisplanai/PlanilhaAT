@@ -172,6 +172,8 @@ def avaliar_nfe_para_cte(
         sufixo_item = _clean_digits(item.cfop)[-3:]
         if not force_usage_item and sufixo_item in CFOP_SUFFIXES_REQUIRING_DESTINATION and decisoes_bonificacao is not None:
             is_revenda = bonus_decision(nf_data, item, decisoes_bonificacao)
+            if is_revenda is None:
+                raise ValidationException(f"Destinação pendente para NF {nf_data.numero_nota}, item {item.item_numero}.")
 
             if is_revenda is True and is_industria:
                 has_other_or_excluded = True

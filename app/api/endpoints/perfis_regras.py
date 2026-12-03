@@ -6,7 +6,7 @@ import json
 import math
 import re
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, validator, StrictBool
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -260,7 +260,7 @@ def desativar_memoria_mva(id: int, regra_id: str, db: Session = Depends(get_db),
 
 class BonusMemoryInput(BaseModel):
     assinatura: str = Field(..., min_length=10, max_length=1500)
-    tributaria: bool
+    tributaria: StrictBool
     justificativa: str = Field(..., min_length=5, max_length=500)
     vigencia_inicio: date
     vigencia_fim: date
@@ -269,16 +269,16 @@ class BonusMemoryInput(BaseModel):
     def valid_signature(cls, value):
         try:
             parts = json.loads(value)
-            if not isinstance(parts, list) or len(parts) != 11 or not all(isinstance(x, str) for x in parts):
+            if not isinstance(parts, list) or len(parts) != 12 or not all(isinstance(x, str) for x in parts):
                 raise ValueError()
-            ncm, cest, desc, cfop, fornecedor, uf_o, uf_d, cst, csosn, st, ano = parts
+            ncm, cest, desc, cfop, fornecedor, uf_o, uf_d, cst, csosn, st, xml_cst, ano = parts
             if not re.fullmatch(r"\d{8}", ncm) or ncm == "00000000" or (cest and not re.fullmatch(r"\d{7}", cest)):
                 raise ValueError()
             if not desc.strip() or len(desc) > 300 or not re.fullmatch(r"[26](910|911|949)", cfop):
                 raise ValueError()
             if not re.fullmatch(r"\d{14}", fornecedor) or not all(re.fullmatch(r"[A-Z]{2}", uf) for uf in (uf_o, uf_d)):
                 raise ValueError()
-            if not re.fullmatch(r"\d{0,3}", cst) or not re.fullmatch(r"\d{0,3}", csosn) or st not in ("0", "1") or not re.fullmatch(r"20\d{2}", ano):
+            if not re.fullmatch(r"\d{0,3}", cst) or not re.fullmatch(r"\d{0,3}", csosn) or not re.fullmatch(r"\d{0,3}", xml_cst) or st not in ("0", "1") or not re.fullmatch(r"20\d{2}", ano):
                 raise ValueError()
         except (ValueError, TypeError):
             raise ValueError("Assinatura de classificação fiscal inválida.")
@@ -295,7 +295,7 @@ class BonusMemoryInput(BaseModel):
     def valid_end(cls, value, values):
         start = values.get("vigencia_inicio")
         signature = values.get("assinatura")
-        if not start or not signature or value < start or str(start.year) != json.loads(signature)[10] or value.year != start.year:
+        if not start or not signature or value < start or str(start.year) != json.loads(signature)[11] or value.year != start.year:
             raise ValueError("Vigência deve permanecer no ano da emissão.")
         return value
 

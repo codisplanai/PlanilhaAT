@@ -372,6 +372,8 @@ class ProcessingPipelineService:
                     sufixo_item = re.sub(r"\D", "", item.cfop or "")[-3:]
                     if not force_usage_item and sufixo_item in CFOP_SUFFIXES_REQUIRING_DESTINATION and decisoes_bonificacao is not None:
                         is_revenda = bonus_decision(nf_data, item, decisoes_bonificacao)
+                        if is_revenda is None:
+                            raise ValidationException(f"Destinação pendente para NF {nf_data.numero_nota}, item {item.item_numero}.")
 
                         if is_revenda is True and is_industria:
                             itens_excluidos.append(

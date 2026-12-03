@@ -21,15 +21,16 @@ def bonus_memory_signature(note, item, empresa):
     ncm, cest, cfop = digits(item.ncm), digits(item.cest), digits(item.cfop)
     supplier, uf_o, uf_d = digits(note.cnpj_emitente), note.uf_emitente, empresa.uf
     desc = normalizar(item.descricao) if item.descricao_confiavel else ""
-    cst, csosn = digits(item.cst_sped or getattr(item,"cst_xml",None)), digits(item.csosn)
+    cst, csosn = digits(item.cst_sped), digits(item.csosn)
+    xml_cst = digits(getattr(item,"cst_xml",None))
     year = str(note.data_emissao.year) if note.data_emissao else ""
     if not re.fullmatch(r"\d{8}",ncm) or ncm == "00000000" or (cest and not re.fullmatch(r"\d{7}",cest)) or not re.fullmatch(r"[26](910|911|949)",cfop):
         return None
     if not desc or len(desc)>300 or not re.fullmatch(r"\d{14}",supplier) or not all(re.fullmatch(r"[A-Z]{2}",uf or "") for uf in (uf_o,uf_d)):
         return None
-    if not re.fullmatch(r"\d{0,3}",cst) or not re.fullmatch(r"\d{0,3}",csosn) or not re.fullmatch(r"20\d{2}",year):
+    if not re.fullmatch(r"\d{0,3}",cst) or not re.fullmatch(r"\d{0,3}",csosn) or not re.fullmatch(r"\d{0,3}",xml_cst) or not re.fullmatch(r"20\d{2}",year):
         return None
-    return json.dumps([ncm,cest,desc,cfop,supplier,uf_o,uf_d,cst,csosn,"1" if item.v_icms_st>0 else "0",year],ensure_ascii=False,separators=(",",":"))
+    return json.dumps([ncm,cest,desc,cfop,supplier,uf_o,uf_d,cst,csosn,"1" if item.v_icms_st>0 else "0",xml_cst,year],ensure_ascii=False,separators=(",",":"))
 
 
 def bonus_memory(note,item,empresa):
@@ -38,7 +39,7 @@ def bonus_memory(note,item,empresa):
     signature = bonus_memory_signature(note,item,empresa)
     if not signature:
         return None
-    perfil = empresa.perfil_regras
+    perfil = getattr(empresa,'perfil_regras',None)
     rules = (perfil.configuracoes_extras or {}).get("memoria_fiscal_bonificacao", []) if perfil else []
     if not isinstance(rules,list):
         return None

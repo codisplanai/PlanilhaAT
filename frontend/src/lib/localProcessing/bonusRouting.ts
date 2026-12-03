@@ -19,12 +19,13 @@ export function bonusMemorySignature(note: ExtractedNote, item: ExtractedItem, c
   const ncm = digits(item.ncm), cest = digits(item.cest), cfop = digits(item.cfop);
   const supplier = digits(note.cnpjEmitente), ufO = note.ufEmitente, ufD = context.empresa.uf;
   const desc = item.descricaoConfiavel ? normalizeDescription(item.descricao) : '';
-  const cst = digits(item.cstSped ?? item.cstIcms), csosn = digits(item.csosn);
+  const cst = digits(item.cstSped || (note.origemExtracao === 'sped' ? item.cstIcms : '')), csosn = digits(item.csosn);
+  const xmlCst = note.origemExtracao === 'xml' || item.cstSped ? (csosn ? '' : digits(item.cstIcms)) : '';
   const year = (note.dataEmissao ?? '').slice(0,4);
   if (!/^\d{8}$/.test(ncm) || ncm === '00000000' || (cest && !/^\d{7}$/.test(cest)) || !/^[26](910|911|949)$/.test(cfop)
       || !desc || desc.length > 300 || !/^\d{14}$/.test(supplier) || !/^[A-Z]{2}$/.test(ufO) || !/^[A-Z]{2}$/.test(ufD)
-      || !/^\d{0,3}$/.test(cst) || !/^\d{0,3}$/.test(csosn) || !/^20\d{2}$/.test(year)) return undefined;
-  return JSON.stringify([ncm,cest,desc,cfop,supplier,ufO,ufD,cst,csosn,(item.vIcmsSt ?? 0) > 0 ? '1':'0',year]);
+      || !/^\d{0,3}$/.test(cst) || !/^\d{0,3}$/.test(csosn) || !/^\d{0,3}$/.test(xmlCst) || !/^20\d{2}$/.test(year)) return undefined;
+  return JSON.stringify([ncm,cest,desc,cfop,supplier,ufO,ufD,cst,csosn,(item.vIcmsSt ?? 0) > 0 ? '1':'0',xmlCst,year]);
 }
 
 export function resolveBonusMemory(note: ExtractedNote, item: ExtractedItem, context?: LocalProcessingContext): BonusAssessment | undefined {

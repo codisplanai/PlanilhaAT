@@ -136,3 +136,36 @@ def test_memoria_mva_persistencia_escopo_e_historico(client, db_session):
     assert response.status_code == 200, response.text
     disabled = response.json()["configuracoes_extras"]["memoria_fiscal_mva"][0]
     assert not disabled["ativo"] and disabled["desativado_por"] and disabled["desativado_em"]
+
+
+def test_memoria_bonificacao_api_escopo_vigencia_historico(client, db_session):
+    import json
+    from app.models.empresa import Empresa
+    from app.models.perfil_regras import PerfilRegras
+    perfil = PerfilRegras(nome="Memoria classificacao", configuracoes_extras={"outro": True})
+    db_session.add(perfil)
+    db_session.flush()
+    empresa = Empresa(cnpj="12345678000195", razao_social="Empresa", uf="BA", perfil_regras_id=perfil.id)
+    db_session.add(empresa)
+    db_session.commit()
+    url = f"/api/v1/perfis-regras/{perfil.id}"
+    signature = json.dumps(["22030000","0302100","CERVEJA","6910","98765432000180","SP","BA","","","0","00","2026"])
+    rule = dict(assinatura=signature,tributaria=True,justificativa="Fundamento fiscal",vigencia_inicio="2026-11-01",vigencia_fim="2026-12-31")
+    payload = {"empresa_id":empresa.id,"regras":[rule]}
+    assert client.post(url+"/memoria-bonificacao",json={**payload,"empresa_id":999999}).status_code==404
+    assert client.post(url+"/memoria-bonificacao",json={**payload,"regras":[{**rule,"vigencia_fim":"2027-01-01"}]}).status_code==422
+    response = client.post(url+"/memoria-bonificacao",json=payload)
+    assert response.status_code==200,response.text
+    saved=response.json()["configuracoes_extras"]["memoria_fiscal_bonificacao"][0]
+    assert saved["empresa_id"]==empresa.id and saved["criado_por"] and saved["tributaria"] is True
+    response=client.post(url+"/memoria-bonificacao",json=payload)
+    assert len(response.json()["configuracoes_extras"]["memoria_fiscal_bonificacao"])==1
+    response=client.put(url,json={"configuracoes_extras":{"memoria_fiscal_bonificacao":[]}})
+    assert response.json()["configuracoes_extras"]["memoria_fiscal_bonificacao"][0]["id"]==saved["id"]
+    duplicate=client.post(url+"/duplicar",json={"nome":"Copia sem classificacao"})
+    assert duplicate.status_code==201,duplicate.text
+    assert "memoria_fiscal_bonificacao" not in duplicate.json()["configuracoes_extras"]
+    response=client.post(url+"/memoria-bonificacao/"+saved["id"]+"/desativar")
+    assert response.status_code==200,response.text
+    disabled=response.json()["configuracoes_extras"]["memoria_fiscal_bonificacao"][0]
+    assert not disabled["ativo"] and disabled["desativado_por"] and disabled["desativado_em"]
