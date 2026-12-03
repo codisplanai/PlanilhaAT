@@ -13,7 +13,10 @@ export function initialBonusDecisions(
 ): Record<string, boolean> {
   const initial: Record<string, boolean> = {};
   for (const nota of notas) {
-    initial[nota.chave_acesso || nota.numero_nota] = industria ? false : nota.sugestao_revenda;
+    const key = nota.chave_acesso || nota.numero_nota;
+    if (nota.itens?.length) {
+      for (const item of nota.itens) initial[key + ':' + item.numero] = industria ? false : nota.sugestao_revenda;
+    } else initial[key] = industria ? false : nota.sugestao_revenda;
   }
   return initial;
 }

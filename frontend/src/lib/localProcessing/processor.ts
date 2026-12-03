@@ -1,3 +1,4 @@
+import { bonusDecision, routeBonusRevenda } from './bonusRouting.ts';
 import type { JsonObject } from '../../types/common';
 import type {
   LocalGeneratedArtifact,
@@ -924,14 +925,28 @@ export async function processFiscalLocally(
   const pending = bonusPreAnalysis(
     sources.notes, periodoInicio, periodoFim, context.empresa.uf, context.empresa.cnpj, isSimplesCompany, referencedNfeKeys,
     (note, item) => Boolean(supplierUsageMode(note, context.empresa, request.usoConsumoDecisions) && supplierUsageItemMatches(supplierUsageRule(note, context.empresa), item)),
+    context,
   );
-  if (pending.length > 0 && !request.bonusDecisions) {
+  const unresolved = pending.flatMap(nota => {
+    const baseKey = nota.chave_acesso || nota.numero_nota;
+    const decisions = request.bonusDecisions;
+    if (!nota.itens?.length) return typeof decisions?.[baseKey] === 'boolean' ? [] : [nota];
+    const itens = nota.itens.filter(item => {
+      const key = baseKey + ':' + item.numero;
+      const itemDecision = decisions?.[key];
+      const legacy = decisions?.[baseKey] ?? decisions?.[nota.numero_nota];
+      if (typeof itemDecision !== 'boolean') return typeof legacy !== 'boolean';
+      return itemDecision && !isIndustryCompany && item.classificacao === 'revisar' && typeof decisions?.[key + ':st'] !== 'boolean';
+    });
+    return itens.length ? [{...nota, itens, valor_total: itens.reduce((sum,item)=>sum+item.valor,0)}] : [];
+  });
+  if (unresolved.length > 0) {
     if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';
     diagnostic?.stage('validacao', 'Processamento pausado para confirmação de bonificações.', {
-      pendencias: pending.length,
+      pendencias: unresolved.length,
     });
     return {
-      preAnalysis: { requer_decisao: true, notas_bonificacao: pending, itens_convenio_52_91: [] },
+      preAnalysis: { requer_decisao: true, notas_bonificacao: unresolved, itens_convenio_52_91: [] },
       notasProcessadas: [],
       notasIgnoradas: sources.ignoredNotes,
       itensExcluidos: [],
@@ -1084,8 +1099,7 @@ export async function processFiscalLocally(
 
       const suffix = cleanDigits(item.cfop).slice(-3);
       if (!forceUsageItem && BONUS_SUFFIXES.has(suffix) && request.bonusDecisions) {
-        const decision = request.bonusDecisions[note.chaveAcesso]
-          ?? request.bonusDecisions[String(note.numeroNota)];
+        const decision = bonusDecision(note, item, request.bonusDecisions);
         if (decision === true && isIndustryCompany) {
           excluded.push(buildExcludedItem(
             note, item, 'antecipacao_parcial', industryBonusRejectedReason(item.cfop), 'industria_sem_antecipacao',
@@ -1093,11 +1107,8 @@ export async function processFiscalLocally(
           continue;
         }
         if (typeof decision === 'boolean') {
-          // Bonificação para revenda com ST escriturada (C170 CST 060)
-          // segue Tributária, sem confundir CST com imposto efetivamente pago.
-          const bonusSt = suffix === '910' && /^(?:[0-8])?60$/.test(item.cstSped ?? (note.origemExtracao === 'sped' ? item.cstIcms ?? '' : ''));
           destination = decision
-            ? (bonusSt || (destination && TAX_SUBSTITUTION_DESTINATIONS.has(destination)) ? 'antecipacao_tributaria' : 'antecipacao_parcial')
+            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado, note, context.mva_anexo, request.bonusDecisions, context, Boolean(revendaAntecipacaoConfig))
             : 'difal';
         }
         bonusUsoConsumo = decision === false;

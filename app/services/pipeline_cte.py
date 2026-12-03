@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 import re
+from app.services.rules_engine.bonus_routing import bonus_decision, route_bonus_revenda
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -170,19 +171,16 @@ def avaliar_nfe_para_cte(
 
         sufixo_item = _clean_digits(item.cfop)[-3:]
         if not force_usage_item and sufixo_item in CFOP_SUFFIXES_REQUIRING_DESTINATION and decisoes_bonificacao is not None:
-            is_revenda = None
-            if nf_data.chave_acesso and nf_data.chave_acesso in decisoes_bonificacao:
-                is_revenda = decisoes_bonificacao[nf_data.chave_acesso]
-            elif nf_data.numero_nota and str(nf_data.numero_nota) in decisoes_bonificacao:
-                is_revenda = decisoes_bonificacao[str(nf_data.numero_nota)]
+            is_revenda = bonus_decision(nf_data, item, decisoes_bonificacao)
+            if is_revenda is None:
+                raise ValidationException(f"Destinação pendente para NF {nf_data.numero_nota}, item {item.item_numero}.")
 
             if is_revenda is True and is_industria:
                 has_other_or_excluded = True
                 continue
             if is_revenda is not None:
                 if is_revenda:
-                    bonus_st = sufixo_item == '910' and bool(re.fullmatch(r'[0-8]?60', item.cst_sped or ''))
-                    destino_item = ANTECIPACAO_TRIBUTARIA if bonus_st or destino_item in DESTINOS_TRIBUTARIA else ANTECIPACAO_PARCIAL
+                    destino_item = route_bonus_revenda(item, destino_item, resolucao_cfop.reclassificado, nf_data, decisoes_bonificacao, empresa, bool(revenda_tributaria_config))
                 else:
                     destino_item = DIFAL
                     bonificacao_uso_consumo = True

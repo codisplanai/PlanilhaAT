@@ -6,7 +6,7 @@ import json
 import math
 import re
 
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, validator, StrictBool
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -40,7 +40,7 @@ def criar_perfil(payload: PerfilRegrasCreate, db: Session = Depends(get_db)):
     perfil = PerfilRegras(
         nome=payload.nome,
         descricao=payload.descricao,
-        configuracoes_extras={k: v for k, v in (payload.configuracoes_extras or {}).items() if k != 'memoria_fiscal_mva'}
+        configuracoes_extras={k: v for k, v in (payload.configuracoes_extras or {}).items() if k not in ('memoria_fiscal_mva', 'memoria_fiscal_bonificacao')}
     )
     db.add(perfil)
     return commit_and_refresh(db, perfil)
@@ -69,6 +69,9 @@ def atualizar_perfil(id: int, payload: PerfilRegrasUpdate, db: Session = Depends
         extras.pop('memoria_fiscal_mva', None)
         if 'memoria_fiscal_mva' in (perfil.configuracoes_extras or {}):
             extras['memoria_fiscal_mva'] = perfil.configuracoes_extras['memoria_fiscal_mva']
+        extras.pop('memoria_fiscal_bonificacao', None)
+        if 'memoria_fiscal_bonificacao' in (perfil.configuracoes_extras or {}):
+            extras['memoria_fiscal_bonificacao'] = perfil.configuracoes_extras['memoria_fiscal_bonificacao']
         perfil.configuracoes_extras = extras
 
     return commit_and_refresh(db, perfil)
@@ -90,7 +93,7 @@ def duplicar_perfil(id: int, payload: PerfilRegrasDuplicar, db: Session = Depend
     copia = PerfilRegras(
         nome=payload.nome,
         descricao=origem.descricao,
-        configuracoes_extras=deepcopy({k: v for k, v in (origem.configuracoes_extras or {}).items() if k != 'memoria_fiscal_mva'}),
+        configuracoes_extras=deepcopy({k: v for k, v in (origem.configuracoes_extras or {}).items() if k not in ('memoria_fiscal_mva', 'memoria_fiscal_bonificacao')}),
     )
     clonar_regras_perfil(origem, copia)
 
@@ -251,4 +254,102 @@ def desativar_memoria_mva(id: int, regra_id: str, db: Session = Depends(get_db),
     rules = [{**r, "ativo": False, "desativado_por": str(user.id), "desativado_em": datetime.now(timezone.utc).isoformat()}
              if r.get("id") == regra_id and r.get("ativo") else r for r in rules]
     perfil.configuracoes_extras = {**(perfil.configuracoes_extras or {}), "memoria_fiscal_mva": rules}
+    return commit_and_refresh(db, perfil)
+
+
+
+class BonusMemoryInput(BaseModel):
+    assinatura: str = Field(..., min_length=10, max_length=1500)
+    tributaria: StrictBool
+    justificativa: str = Field(..., min_length=5, max_length=500)
+    vigencia_inicio: date
+    vigencia_fim: date
+
+    @validator("assinatura")
+    def valid_signature(cls, value):
+        try:
+            parts = json.loads(value)
+            if not isinstance(parts, list) or len(parts) != 12 or not all(isinstance(x, str) for x in parts):
+                raise ValueError()
+            ncm, cest, desc, cfop, fornecedor, uf_o, uf_d, cst, csosn, st, xml_cst, ano = parts
+            if not re.fullmatch(r"\d{8}", ncm) or ncm == "00000000" or (cest and not re.fullmatch(r"\d{7}", cest)):
+                raise ValueError()
+            if not desc.strip() or len(desc) > 300 or not re.fullmatch(r"[26](910|911|949)", cfop):
+                raise ValueError()
+            if not re.fullmatch(r"\d{14}", fornecedor) or not all(re.fullmatch(r"[A-Z]{2}", uf) for uf in (uf_o, uf_d)):
+                raise ValueError()
+            if not re.fullmatch(r"\d{0,3}", cst) or not re.fullmatch(r"\d{0,3}", csosn) or not re.fullmatch(r"\d{0,3}", xml_cst) or st not in ("0", "1") or not re.fullmatch(r"20\d{2}", ano):
+                raise ValueError()
+        except (ValueError, TypeError):
+            raise ValueError("Assinatura de classificação fiscal inválida.")
+        return json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
+
+    @validator("justificativa")
+    def valid_reason(cls, value):
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Justificativa fiscal obrigatória.")
+        return value
+
+    @validator("vigencia_fim")
+    def valid_end(cls, value, values):
+        start = values.get("vigencia_inicio")
+        signature = values.get("assinatura")
+        if not start or not signature or value < start or str(start.year) != json.loads(signature)[11] or value.year != start.year:
+            raise ValueError("Vigência deve permanecer no ano da emissão.")
+        return value
+
+    class Config:
+        extra = "forbid"
+
+
+class BonusMemoryBatch(BaseModel):
+    empresa_id: int = Field(..., gt=0)
+    regras: List[BonusMemoryInput] = Field(..., min_items=1, max_items=500)
+
+    class Config:
+        extra = "forbid"
+
+
+def _bonus_memory_rules(perfil):
+    rules = (perfil.configuracoes_extras or {}).get("memoria_fiscal_bonificacao", [])
+    return list(rules) if isinstance(rules, list) else []
+
+
+@router.post("/{id}/memoria-bonificacao", response_model=PerfilRegrasOut)
+def salvar_memoria_bonificacao(id: int, payload: BonusMemoryBatch, db: Session = Depends(get_db), user: Profile = Depends(get_current_user)):
+    perfil = _locked_profile(db, id)
+    empresa = db.get(Empresa, payload.empresa_id)
+    if not empresa or not empresa.ativo or empresa.perfil_regras_id != id:
+        raise HTTPException(status_code=404, detail="Empresa ativa não vinculada a este perfil.")
+    rules = _bonus_memory_rules(perfil)
+    now = datetime.now(timezone.utc).isoformat()
+    for entry in payload.regras:
+        if json.loads(entry.assinatura)[6] != empresa.uf:
+            raise HTTPException(status_code=422, detail="UF fiscal incompatível com a empresa.")
+        new = {"assinatura": entry.assinatura, "tributaria": entry.tributaria, "justificativa": entry.justificativa,
+               "vigencia_inicio": entry.vigencia_inicio.isoformat(), "vigencia_fim": entry.vigencia_fim.isoformat(),
+               "empresa_id": empresa.id, "perfil_id": id}
+        if any(all(r.get(k) == v for k,v in new.items()) and r.get("ativo") is True for r in rules):
+            continue
+        rules.append({**new, "id": str(uuid4()), "ativo": True, "criado_por": str(user.id),
+                      "criado_por_nome": user.nome, "criado_em": now})
+    if len(rules) > 5000:
+        raise HTTPException(status_code=409, detail="Limite de registros da memória fiscal atingido.")
+    perfil.configuracoes_extras = {**(perfil.configuracoes_extras or {}), "memoria_fiscal_bonificacao": rules}
+    return commit_and_refresh(db, perfil)
+
+
+@router.post("/{id}/memoria-bonificacao/{regra_id}/desativar", response_model=PerfilRegrasOut)
+def desativar_memoria_bonificacao(id: int, regra_id: str, db: Session = Depends(get_db), user: Profile = Depends(get_current_user)):
+    perfil = _locked_profile(db, id)
+    rules = _bonus_memory_rules(perfil)
+    target = next((r for r in rules if r.get("id") == regra_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Regra não encontrada.")
+    if not is_admin_or_senior(user) and target.get("criado_por") != str(user.id):
+        raise HTTPException(status_code=403, detail="Você não pode desativar esta regra.")
+    rules = [{**r, "ativo": False, "desativado_por": str(user.id), "desativado_em": datetime.now(timezone.utc).isoformat()}
+             if r.get("id") == regra_id and r.get("ativo") else r for r in rules]
+    perfil.configuracoes_extras = {**(perfil.configuracoes_extras or {}), "memoria_fiscal_bonificacao": rules}
     return commit_and_refresh(db, perfil)
