@@ -16,7 +16,7 @@ import { Badge } from './ui/Badge';
 import { formatCurrency } from '../lib/formatters';
 import { useManagedTimeout } from '../hooks/useManagedTimeout';
 import { initialBonusDecisions } from '../lib/bonusDecisions';
-import type { NotaBonificacaoPendencia } from '../types/solicitacao';
+import type { NotaBonificacaoPendencia, ItemBonificacaoPendencia } from '../types/solicitacao';
 
 export interface ModalConfirmacaoBonificacaoProps {
   isOpen: boolean;
@@ -73,16 +73,17 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
     }
   }, [notas, industria]);
 
+  const linhas = notas.flatMap<{ nota: NotaBonificacaoPendencia; item?: ItemBonificacaoPendencia; key: string }>(nota => nota.itens?.length
+    ? nota.itens.map(item => ({ nota, item, key: (nota.chave_acesso || nota.numero_nota) + ':' + item.numero }))
+    : [{ nota, key: nota.chave_acesso || nota.numero_nota }]);
+
   const handleToggle = (key: string, value: boolean) => {
     setDecisoes((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSetAll = (value: boolean) => {
     const updated: Record<string, boolean> = {};
-    notas.forEach((nota) => {
-      const key = nota.chave_acesso || nota.numero_nota;
-      updated[key] = value;
-    });
+    linhas.forEach(({ key }) => { updated[key] = value; });
     setDecisoes(updated);
   };
 
@@ -101,7 +102,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
   };
 
   const totalParaRevenda = Object.values(decisoes).filter(Boolean).length;
-  const totalNaoRevenda = notas.length - totalParaRevenda;
+  const totalNaoRevenda = linhas.length - totalParaRevenda;
 
   return (
     <Modal
@@ -139,10 +140,10 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
         </div>
 
         {/* Ações em Massa */}
-        {notas.length > 1 && (
+        {linhas.length > 1 && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-xs text-slate-500 font-medium">
-              {notas.length} nota(s) fiscal(is) identificada(s):
+              {linhas.length} item(ns) / nota(s) para confirmação:
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -165,8 +166,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
 
         {/* Lista de Notas Fiscais */}
         <div className="max-h-[380px] overflow-y-auto space-y-3 pr-1 divide-y divide-slate-100">
-          {notas.map((nota) => {
-            const key = nota.chave_acesso || nota.numero_nota;
+          {linhas.map(({ nota, item, key }) => {
             const isRevenda = Boolean(decisoes[key]);
 
             return (
@@ -187,7 +187,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                         NF-e nº {nota.numero_nota}
                         {nota.serie && <span className="text-slate-400 font-normal">Série {nota.serie}</span>}
                       </span>
-                      {nota.cfops.map((cfop) => (
+                      {(item ? [item.cfop] : nota.cfops).map((cfop) => (
                         <Badge key={cfop} size="sm" variant="purple">
                           CFOP {cfop}
                         </Badge>
@@ -200,6 +200,11 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                         {nota.tem_credito ? 'Crédito destacado' : 'Sem crédito destacado'}
                       </Badge>
                     </div>
+
+                    {item && <div className="space-y-1 text-xs">
+                      <p className="font-semibold">Item {item.numero} — {item.descricao}</p>
+                      <p>NCM {item.ncm} · CEST {item.cest || 'não informado'}</p>
+                    </div>}
 
                     {/* Emitente */}
                     <div className="text-xs text-slate-600 flex items-center gap-1.5 truncate">
@@ -253,7 +258,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                         Valor dos Itens
                       </span>
                       <span className="font-bold text-slate-900 text-sm sm:text-base">
-                        {formatCurrency(nota.valor_total)}
+                        {formatCurrency(item?.valor ?? nota.valor_total)}
                       </span>
                     </div>
 

@@ -221,6 +221,7 @@ class PipelinePreAnalyzer:
                     "serie": note.serie or "",
                     "cnpj_emitente": note.cnpj_emitente or "",
                     "nome_emitente": note.raw_metadata.get("emit_nome") or "",
+                    "itens": [{"numero": item.item_numero, "descricao": item.descricao, "ncm": item.ncm, "cest": item.cest, "cfop": item.cfop, "valor": item.v_total} for item in bonus_items],
                     "cfops": cfops,
                     "valor_total": total,
                     "tem_credito": has_credit,

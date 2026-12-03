@@ -125,7 +125,17 @@ export interface SolicitacaoCreate {
   template_id?: number;
 }
 
+export interface ItemBonificacaoPendencia {
+  numero: number;
+  descricao: string;
+  ncm: string;
+  cest: string;
+  cfop: string;
+  valor: number;
+}
+
 export interface NotaBonificacaoPendencia {
+  itens?: ItemBonificacaoPendencia[];
   chave_acesso: string;
   numero_nota: string;
   serie?: string;

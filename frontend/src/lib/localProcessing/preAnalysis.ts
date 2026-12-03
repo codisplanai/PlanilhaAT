@@ -203,6 +203,7 @@ export function bonusPreAnalysis(
       serie: note.serie,
       cnpj_emitente: note.cnpjEmitente,
       nome_emitente: String(note.rawMetadata.emit_nome ?? ''),
+      itens: bonus.map(item => ({ numero: item.itemNumero, descricao: item.descricao, ncm: item.ncm, cest: item.cest, cfop: item.cfop, valor: item.vTotal })),
       cfops: [...new Set(bonus.map((item) => item.cfop).filter(Boolean))].sort(),
       valor_total: total,
       tem_credito: hasCredit,
