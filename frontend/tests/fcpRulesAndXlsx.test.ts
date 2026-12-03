@@ -500,3 +500,23 @@ test('datas geradas usam formato brasileiro explícito, mantendo serial e prote�
   }
   assert.equal(workbookSheets(entries).filter((s) => s.name === '11-2026' || s.name === '11-2026 FCP').length, 2);
 });
+
+test('RED. e percentual seguem a redução efetiva em cada linha, inclusive FCP e mapeamento legado', async () => {
+  const template=atTemplateDescriptor();
+  delete template.mapeamento_campos.columns.red;
+  const output=await fillTemplateLocally(loadAtTemplateBytes(),template,
+    [sampleMainRow({reducao:0.41463,red:'n'}),sampleMainRow({reducao:0,red:'s'}),sampleMainRow({reducao:null,red:''})],
+    {razaoSocial:'TESTE',competencia:'05/2026',month:5,year:2026},
+    [sampleFcpRow({reducao:null,red:'S'}),sampleFcpRow({reducao:0.1,red:'N'})]);
+  const entries=await readZip(output);
+  const shared=getSharedStrings(entries);
+  const visible=workbookSheets(entries).filter(s=>!s.hidden);
+  assert.equal(visible.length,2);
+  const main=parseXml(entries.get(visible[0].path)!,visible[0].path);
+  const fcp=parseXml(entries.get(visible[1].path)!,visible[1].path);
+  for(const [doc,ref,value] of [[main,'I4','41.463'],[main,'L4','S'],[main,'I5',''],[main,'L5','N'],[main,'I6',''],[main,'L6','N'],[main,'L7',''],[fcp,'I4',''],[fcp,'L4','N'],[fcp,'I5','10'],[fcp,'L5','S'],[fcp,'L6','']] as const) {
+    assert.equal(readCell(doc,ref,shared).value,value,ref);
+  }
+  assert.equal(readCell(main,'N4',shared).hasFormula,true);
+  assert.equal(readCell(fcp,'N4',shared).hasFormula,true);
+});
