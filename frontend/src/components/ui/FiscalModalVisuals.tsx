@@ -6,7 +6,7 @@ const tones: Record<FiscalTone, {base:string; selected:string}> = {
   amber: {base:'bg-[#92400E] hover:bg-[#78350F] border-[#92400E]',selected:'bg-[#78350F] border-[#FCD34D] ring-2 ring-[#92400E]'},
   green: {base:'bg-[#047857] hover:bg-[#065F46] border-[#047857]',selected:'bg-[#065F46] border-[#6EE7B7] ring-2 ring-[#047857]'},
   purple: {base:'bg-[#6D28D9] hover:bg-[#5B21B6] border-[#6D28D9]',selected:'bg-[#5B21B6] border-[#C4B5FD] ring-2 ring-[#6D28D9]'},
-  neutral: {base:'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-900',selected:'bg-slate-800 border-slate-300 ring-2 ring-slate-800 text-white'},
+  neutral: {base:'bg-slate-100 hover:bg-slate-200 border-slate-400 text-slate-900',selected:'bg-slate-800 border-slate-300 ring-2 ring-slate-800 text-white'},
 };
 export function fiscalChoice(tone: FiscalTone, selected: boolean) {
   return 'flex min-w-0 flex-col items-start gap-2 rounded-xl border-2 p-3 sm:p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:opacity-60 disabled:cursor-not-allowed '+(tone==='neutral'?'':'text-white ')+(selected?tones[tone].selected:tones[tone].base);
