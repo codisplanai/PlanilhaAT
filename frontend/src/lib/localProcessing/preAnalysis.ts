@@ -1,3 +1,4 @@
+import { bonusDecision, routeBonusRevenda } from './bonusRouting.ts';
 import { supplierUsageMode, supplierUsageRule, supplierUsageItemMatches, usageDecisionKey } from './supplierUsage.ts';
 import type { UsoConsumoPending } from '../../types/localProcessing';
 import type { LocalProcessingRequest } from '../../types/localProcessing';
@@ -258,9 +259,9 @@ export function convenio5291PreAnalysis(
 
       const suffix = cleanDigits(item.cfop).slice(-3);
       if (!forceUsage && BONUS_SUFFIXES.has(suffix) && bonusDecisions) {
-        const decision = bonusDecisions[note.chaveAcesso] ?? bonusDecisions[String(note.numeroNota)];
+        const decision = bonusDecision(note, item, bonusDecisions);
         if (decision === true && industryCompany) continue;
-        if (typeof decision === 'boolean') destination = decision ? 'antecipacao_parcial' : 'difal';
+        if (typeof decision === 'boolean') destination = decision ? routeBonusRevenda(item, destination, cfopResolution.reclassificado) : 'difal';
       }
       if (!destination) continue;
 

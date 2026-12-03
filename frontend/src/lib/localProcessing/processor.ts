@@ -1,3 +1,4 @@
+import { bonusDecision, routeBonusRevenda } from './bonusRouting.ts';
 import type { JsonObject } from '../../types/common';
 import type {
   LocalGeneratedArtifact,
@@ -1084,8 +1085,7 @@ export async function processFiscalLocally(
 
       const suffix = cleanDigits(item.cfop).slice(-3);
       if (!forceUsageItem && BONUS_SUFFIXES.has(suffix) && request.bonusDecisions) {
-        const decision = request.bonusDecisions[note.chaveAcesso]
-          ?? request.bonusDecisions[String(note.numeroNota)];
+        const decision = bonusDecision(note, item, request.bonusDecisions);
         if (decision === true && isIndustryCompany) {
           excluded.push(buildExcludedItem(
             note, item, 'antecipacao_parcial', industryBonusRejectedReason(item.cfop), 'industria_sem_antecipacao',
@@ -1093,11 +1093,8 @@ export async function processFiscalLocally(
           continue;
         }
         if (typeof decision === 'boolean') {
-          // Bonificação para revenda com ST escriturada (C170 CST 060)
-          // segue Tributária, sem confundir CST com imposto efetivamente pago.
-          const bonusSt = suffix === '910' && /^(?:[0-8])?60$/.test(item.cstSped ?? (note.origemExtracao === 'sped' ? item.cstIcms ?? '' : ''));
           destination = decision
-            ? (bonusSt || (destination && TAX_SUBSTITUTION_DESTINATIONS.has(destination)) ? 'antecipacao_tributaria' : 'antecipacao_parcial')
+            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado)
             : 'difal';
         }
         bonusUsoConsumo = decision === false;

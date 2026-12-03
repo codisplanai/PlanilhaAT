@@ -53,12 +53,12 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
     }
     : {
       titulo: 'Destinação de Mercadorias (CFOP 6910, 6911, 6949)',
-      subtitulo: 'Defina se as mercadorias recebidas serão destinadas à revenda (Antecipação Parcial) ou uso/consumo (DIFAL).',
-      opcaoTrue: 'Revenda (Parcial)',
+      subtitulo: 'Defina se as mercadorias recebidas serão destinadas à revenda (Parcial ou Tributária) ou uso/consumo (DIFAL).',
+      opcaoTrue: 'Revenda',
       opcaoFalse: 'Uso/Consumo (DIFAL)',
-      todasTrue: 'Marcar todas como Revenda (Parcial)',
+      todasTrue: 'Marcar todas como Revenda',
       todasFalse: 'Marcar todas como Uso/Consumo (DIFAL)',
-      resumoTrue: 'para revenda (Parcial)',
+      resumoTrue: 'para revenda',
       resumoFalse: 'para uso/consumo (DIFAL)',
     };
   const [decisoes, setDecisoes] = useState<Record<string, boolean>>({});
@@ -132,7 +132,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
               Mercadorias em <strong>bonificação (CFOP 6910 / 2910)</strong>,{' '}
               <strong>amostra grátis (CFOP 6911 / 2911)</strong> ou{' '}
               <strong>outras saídas (CFOP 6949 / 2949)</strong> destinadas para comercialização/revenda
-              serão incluídas na <strong>Planilha de Antecipação Parcial</strong>. Caso sejam destinadas
+              serão classificadas entre <strong>Antecipação Parcial e Tributária</strong> conforme as regras fiscais. Caso sejam destinadas
               ao uso ou consumo do estabelecimento, serão direcionadas para a <strong>Planilha de DIFAL</strong>.
             </p>
           </div>
