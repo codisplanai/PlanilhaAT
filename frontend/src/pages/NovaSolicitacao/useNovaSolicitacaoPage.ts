@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getErrorMessage } from '../../api/client';
 import { localProcessingApi } from '../../api/localProcessing';
 import { perfisApi } from '../../api/perfis';
-import type { MvaMemoryInput } from '../../types/perfil';
+import type { MvaMemoryInput, BonusMemoryInput } from '../../types/perfil';
 import { queryKeys } from '../../api/queryKeys';
 import { solicitacoesApi } from '../../api/solicitacoes';
 import { useEmpresasQuery } from '../../hooks/useApiQueries';
@@ -548,19 +548,24 @@ export function useNovaSolicitacaoPage() {
     );
   };
 
-  const confirmarBonificacoesEProcessar = async (decisoes: Record<string, boolean>) => {
+  const confirmarBonificacoesEProcessar = async (decisoes: Record<string, boolean>, memoria?: BonusMemoryInput[]) => {
     if (!solicitacaoIdAtiva) return;
     const diagnostic = activeDiagnosticRef.current;
     await runGuardedProcessing(
       diagnostic,
       'O processamento não pôde ser concluído após a confirmação.',
       async () => {
-        bonusDecisionsRef.current = decisoes;
+        if (memoria?.length && selectedEmpresa) {
+          await perfisApi.salvarMemoriaBonificacao(selectedEmpresa.perfil_regras_id,{empresa_id:selectedEmpresa.id,regras:memoria});
+          await queryClient.invalidateQueries({queryKey:queryKeys.perfis});
+          diagnostic?.event('info','validacao','Memória fiscal de classificação salva.',{quantidade:memoria.length});
+        }
+        bonusDecisionsRef.current = {...bonusDecisionsRef.current,...decisoes};
         diagnostic?.event('info', 'validacao', 'Decisões de bonificação recebidas; processamento retomado.', {
           quantidadeDecisoes: Object.keys(decisoes).length,
         });
         setShowModalBonificacao(false);
-        await executeLocalProcessing(solicitacaoIdAtiva, decisoes, undefined, diagnostic);
+        await executeLocalProcessing(solicitacaoIdAtiva, bonusDecisionsRef.current, undefined, diagnostic);
       },
     );
   };

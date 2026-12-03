@@ -16,6 +16,7 @@ import { Badge } from './ui/Badge';
 import { formatCurrency } from '../lib/formatters';
 import { useManagedTimeout } from '../hooks/useManagedTimeout';
 import { initialBonusDecisions } from '../lib/bonusDecisions';
+import type { BonusMemoryInput } from '../types/perfil';
 import type { NotaBonificacaoPendencia, ItemBonificacaoPendencia } from '../types/solicitacao';
 
 export interface ModalConfirmacaoBonificacaoProps {
@@ -23,7 +24,7 @@ export interface ModalConfirmacaoBonificacaoProps {
   onClose: () => void;
   notas: NotaBonificacaoPendencia[];
   xmlFiles?: File[];
-  onConfirm: (decisoes: Record<string, boolean>) => void;
+  onConfirm: (decisoes: Record<string, boolean>, memoria?: BonusMemoryInput[]) => void;
   isProcessing?: boolean;
   /** Empresa industrial: escolhe entre uso/consumo (DIFAL) e ignorar. */
   industria?: boolean;
@@ -78,7 +79,14 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
     : [{ nota, key: nota.chave_acesso || nota.numero_nota }]);
 
   const [stDecisions, setStDecisions] = useState<Record<string, boolean>>({});
-  useEffect(() => { setStDecisions({}); }, [notas]);
+  const [memoryDrafts, setMemoryDrafts] = useState<Record<string,{justificativa:string;vigencia_fim:string}>>({});
+  useEffect(() => { setStDecisions({}); setMemoryDrafts({}); }, [notas]);
+  const memorias = linhas.flatMap(({item,key}) => {
+    const draft = memoryDrafts[key];
+    if (!decisoes[key] || industria || item?.classificacao !== 'revisar' || !draft || !item.assinatura_memoria || !item.data_emissao || typeof stDecisions[key+':st'] !== 'boolean') return [];
+    return [{assinatura:item.assinatura_memoria,tributaria:stDecisions[key+':st'],justificativa:draft.justificativa.trim(),vigencia_inicio:item.data_emissao,vigencia_fim:draft.vigencia_fim}];
+  });
+  const memoryInvalid = memorias.some(r=>r.justificativa.length<5 || r.vigencia_fim<r.vigencia_inicio || r.vigencia_fim.slice(0,4)!==r.vigencia_inicio.slice(0,4));
   const faltamRevisoes = !industria && linhas.some(({ item, key }) =>
     decisoes[key] && item?.classificacao === 'revisar' && typeof stDecisions[key + ':st'] !== 'boolean');
 
@@ -220,6 +228,20 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                             <option value="true">Antecipação Tributária</option>
                           </select>
                         </label> : <p className="font-medium">Indicação fiscal: {item.classificacao === 'tributaria' ? 'Tributária' : 'Parcial'} (sujeita às regras do perfil)</p>}
+                        {item.classificacao === 'revisar' && item.assinatura_memoria && item.data_emissao && typeof stDecisions[key+':st'] === 'boolean' && <div className="mt-2 rounded-lg border border-slate-200 p-2 space-y-2">
+                          <label className="flex items-center gap-2 font-medium">
+                            <input type="checkbox" checked={Boolean(memoryDrafts[key])} onChange={e=>{const checked=e.target.checked;setMemoryDrafts(prev=>{const next={...prev};if(checked)next[key]={justificativa:'',vigencia_fim:item.data_emissao!.slice(0,4)+'-12-31'};else delete next[key];return next;});}}/>
+                            Salvar decisão para esta empresa
+                          </label>
+                          {memoryDrafts[key] && <>
+                            <label className="block">Justificativa fiscal
+                              <textarea className="block w-full rounded border p-2" maxLength={500} value={memoryDrafts[key].justificativa} onChange={e=>{const value=e.target.value;setMemoryDrafts(prev=>({...prev,[key]:{...prev[key],justificativa:value}}));}}/>
+                            </label>
+                            <label className="block">Vigência até
+                              <input type="date" className="block rounded border p-2" min={item.data_emissao} max={item.data_emissao.slice(0,4)+'-12-31'} value={memoryDrafts[key].vigencia_fim} onChange={e=>{const value=e.target.value;setMemoryDrafts(prev=>({...prev,[key]:{...prev[key],vigencia_fim:value}}));}}/>
+                            </label>
+                          </>}
+                        </div>}
                       </div>}
                     </div>}
 
@@ -313,6 +335,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
           })}
         </div>
 
+        {memoryInvalid && <p role="status" className="text-xs text-amber-800">Informe justificativa fiscal e vigência válida para salvar a memória.</p>}
         {faltamRevisoes && <p role="status" className="text-xs text-amber-800">Confirme o enquadramento dos itens de revenda destacados antes de continuar.</p>}
         {/* Resumo e Botões de Rodapé */}
         <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -345,8 +368,8 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
             <Button
               type="button"
               variant="primary"
-              onClick={() => onConfirm({ ...decisoes, ...stDecisions })}
-              disabled={faltamRevisoes || isProcessing}
+              onClick={() => onConfirm({ ...decisoes, ...stDecisions }, memorias)}
+              disabled={faltamRevisoes || memoryInvalid || isProcessing}
               isLoading={isProcessing}
               leftIcon={<FileSpreadsheet className="w-4 h-4" />}
               className="flex-1 sm:flex-initial"
