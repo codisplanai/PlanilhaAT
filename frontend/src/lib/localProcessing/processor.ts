@@ -925,6 +925,7 @@ export async function processFiscalLocally(
   const pending = bonusPreAnalysis(
     sources.notes, periodoInicio, periodoFim, context.empresa.uf, context.empresa.cnpj, isSimplesCompany, referencedNfeKeys,
     (note, item) => Boolean(supplierUsageMode(note, context.empresa, request.usoConsumoDecisions) && supplierUsageItemMatches(supplierUsageRule(note, context.empresa), item)),
+    context,
   );
   if (pending.length > 0 && !request.bonusDecisions) {
     if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';

@@ -77,6 +77,11 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
     ? nota.itens.map(item => ({ nota, item, key: (nota.chave_acesso || nota.numero_nota) + ':' + item.numero }))
     : [{ nota, key: nota.chave_acesso || nota.numero_nota }]);
 
+  const [stDecisions, setStDecisions] = useState<Record<string, boolean>>({});
+  useEffect(() => { setStDecisions({}); }, [notas]);
+  const faltamRevisoes = !industria && linhas.some(({ item, key }) =>
+    decisoes[key] && item?.classificacao === 'revisar' && typeof stDecisions[key + ':st'] !== 'boolean');
+
   const handleToggle = (key: string, value: boolean) => {
     setDecisoes((prev) => ({ ...prev, [key]: value }));
   };
@@ -204,6 +209,18 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                     {item && <div className="space-y-1 text-xs">
                       <p className="font-semibold">Item {item.numero} — {item.descricao}</p>
                       <p>NCM {item.ncm} · CEST {item.cest || 'não informado'}</p>
+                      {!industria && isRevenda && item.classificacao && <div>
+                        <p className="text-slate-600">{item.motivo}</p>
+                        {item.classificacao === 'revisar' ? <label className="block text-amber-800">
+                          Conferir enquadramento ST
+                          <select className="block w-full rounded border p-2 mt-1" value={typeof stDecisions[key + ':st'] === 'boolean' ? String(stDecisions[key + ':st']) : ''}
+                            onChange={e => { const value = e.target.value; setStDecisions(prev => { const next = { ...prev }; if (!value) delete next[key + ':st']; else next[key + ':st'] = value === 'true'; return next; }); }}>
+                            <option value="">Selecione o enquadramento</option>
+                            <option value="false">Antecipação Parcial</option>
+                            <option value="true">Antecipação Tributária</option>
+                          </select>
+                        </label> : <p className="font-medium">Indicação fiscal: {item.classificacao === 'tributaria' ? 'Tributária' : 'Parcial'} (sujeita às regras do perfil)</p>}
+                      </div>}
                     </div>}
 
                     {/* Emitente */}
@@ -296,6 +313,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
           })}
         </div>
 
+        {faltamRevisoes && <p role="status" className="text-xs text-amber-800">Confirme o enquadramento dos itens de revenda destacados antes de continuar.</p>}
         {/* Resumo e Botões de Rodapé */}
         <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="text-xs text-slate-600">
@@ -327,7 +345,8 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
             <Button
               type="button"
               variant="primary"
-              onClick={() => onConfirm(decisoes)}
+              onClick={() => onConfirm({ ...decisoes, ...stDecisions })}
+              disabled={faltamRevisoes || isProcessing}
               isLoading={isProcessing}
               leftIcon={<FileSpreadsheet className="w-4 h-4" />}
               className="flex-1 sm:flex-initial"

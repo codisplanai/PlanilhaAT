@@ -132,6 +132,8 @@ export interface ItemBonificacaoPendencia {
   cest: string;
   cfop: string;
   valor: number;
+  classificacao?: 'tributaria' | 'parcial' | 'revisar';
+  motivo?: string;
 }
 
 export interface NotaBonificacaoPendencia {

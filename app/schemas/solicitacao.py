@@ -172,6 +172,8 @@ class ItemBonificacaoPendenciaOut(BaseModel):
     cest: str
     cfop: str
     valor: Decimal
+    classificacao: Optional[str] = None
+    motivo: Optional[str] = None
 
 
 class NotaBonificacaoPendenciaOut(BaseModel):

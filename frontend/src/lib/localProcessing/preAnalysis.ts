@@ -1,4 +1,4 @@
-import { bonusDecision, routeBonusRevenda } from './bonusRouting.ts';
+import { bonusDecision, routeBonusRevenda, assessBonus } from './bonusRouting.ts';
 import { supplierUsageMode, supplierUsageRule, supplierUsageItemMatches, usageDecisionKey } from './supplierUsage.ts';
 import type { UsoConsumoPending } from '../../types/localProcessing';
 import type { LocalProcessingRequest } from '../../types/localProcessing';
@@ -187,6 +187,7 @@ export function bonusPreAnalysis(
   isSimples = false,
   referencedNfeKeys?: ReadonlySet<string>,
   skipItem?: (note: ExtractedNote, item: ExtractedNote['itens'][number]) => boolean,
+  context?: LocalProcessingRequest['context'],
 ): NotaBonificacaoPendencia[] {
   const pending: NotaBonificacaoPendencia[] = [];
   for (const note of notes) {
@@ -203,7 +204,13 @@ export function bonusPreAnalysis(
       serie: note.serie,
       cnpj_emitente: note.cnpjEmitente,
       nome_emitente: String(note.rawMetadata.emit_nome ?? ''),
-      itens: bonus.map(item => ({ numero: item.itemNumero, descricao: item.descricao, ncm: item.ncm, cest: item.cest, cfop: item.cfop, valor: item.vTotal })),
+      itens: bonus.map(item => {
+        const resolved = context ? resolveCfop(context,item) : null;
+        const policy = context && getRevendaAntecipacaoConfig(context);
+        const assessment = policy ? { classificacao: 'tributaria' as const, motivo: 'Política de revenda do perfil' }
+          : context ? assessBonus(item,note,context.mva_anexo,(resolved?.destino as TipoPlanilha | null) ?? null,Boolean(resolved?.reclassificado)) : undefined;
+        return { numero: item.itemNumero, descricao: item.descricao, ncm: item.ncm, cest: item.cest, cfop: item.cfop, valor: item.vTotal, ...assessment };
+      }),
       cfops: [...new Set(bonus.map((item) => item.cfop).filter(Boolean))].sort(),
       valor_total: total,
       tem_credito: hasCredit,
