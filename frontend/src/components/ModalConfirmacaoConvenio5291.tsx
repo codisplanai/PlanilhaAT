@@ -92,8 +92,6 @@ export const ModalConfirmacaoConvenio5291: React.FC<Props> = ({
           </div>
         </div>}>
       <div className="space-y-4 text-slate-800">
-        <div className="space-y-2">
-        </div>
         <div className="space-y-4">
           {itens.map(item => {
             const selected = decisoes[item.decision_key];
@@ -133,7 +131,7 @@ export const ModalConfirmacaoConvenio5291: React.FC<Props> = ({
                   <span className="text-base font-bold">Não aplicar</span><span className="text-xs opacity-90">Tratamento normal</span>
                 </button>
                 {item.alternativa_anexo_i && <button type="button" disabled={isProcessing} aria-pressed={checked && selected === 'anexo_i'}
-                  onClick={() => setDecision(item,'anexo_i')} className={fiscalChoice('purple',checked && selected === 'anexo_i') + ' col-span-2'}>
+                  onClick={() => setDecision(item,'anexo_i')} className={fiscalChoice('purple',checked && selected === 'anexo_i') + ' min-[420px]:col-span-2'}>
                   <span className="flex w-full items-center justify-between"><Percent className="h-6 w-6"/>{checked && selected === 'anexo_i' ? <CheckCircle2 className="h-6 w-6"/> : <Circle className="h-6 w-6 opacity-80"/>}</span>
                   <span className="text-base font-bold">Aplicar Anexo I</span><span className="text-xs opacity-90">Enquadramento alternativo disponível</span>
                 </button>}
