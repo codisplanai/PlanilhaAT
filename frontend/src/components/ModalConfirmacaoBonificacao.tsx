@@ -192,7 +192,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                   {[false,true].map(value => <button key={String(value)} type="button" aria-pressed={st === value} disabled={isProcessing}
                     onClick={() => setStDecisions(prev => ({...prev,[key + ':st']:value}))}
                     className={fiscalChoice(value?'purple':'green',st === value)}>
-                    <span className="flex w-full justify-between items-center"><span className="text-xs font-medium opacity-90">{value?'Antecipação':'Antecipação'}</span>{st===value?<CheckCircle2 className="h-5 w-5"/>:<Circle className="h-5 w-5"/>}</span>
+                    <span className="flex w-full justify-between items-center"><span className="text-xs font-medium opacity-90">Antecipação</span>{st===value?<CheckCircle2 className="h-5 w-5"/>:<Circle className="h-5 w-5"/>}</span>
                     <span className="font-bold text-base">{value ? 'Tributária' : 'Parcial'}</span>
                   </button>)}
                 </div>
