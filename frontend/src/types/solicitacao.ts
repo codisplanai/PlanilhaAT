@@ -134,6 +134,8 @@ export interface ItemBonificacaoPendencia {
   valor: number;
   classificacao?: 'tributaria' | 'parcial' | 'revisar';
   motivo?: string;
+  assinatura_memoria?: string;
+  data_emissao?: string;
 }
 
 export interface NotaBonificacaoPendencia {

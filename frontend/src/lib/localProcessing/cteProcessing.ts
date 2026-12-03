@@ -170,7 +170,7 @@ export function evaluateNfeForCte(params: {
       }
       if (typeof decision === 'boolean') {
           destination = decision
-            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado, note, context.mva_anexo, bonusDecisions)
+            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado, note, context.mva_anexo, bonusDecisions, context, Boolean(revendaConfig))
             : 'difal';
         }
       bonusUsoConsumo = decision === false;

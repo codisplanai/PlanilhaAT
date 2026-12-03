@@ -927,13 +927,26 @@ export async function processFiscalLocally(
     (note, item) => Boolean(supplierUsageMode(note, context.empresa, request.usoConsumoDecisions) && supplierUsageItemMatches(supplierUsageRule(note, context.empresa), item)),
     context,
   );
-  if (pending.length > 0 && !request.bonusDecisions) {
+  const unresolved = pending.flatMap(nota => {
+    const baseKey = nota.chave_acesso || nota.numero_nota;
+    const decisions = request.bonusDecisions;
+    if (!nota.itens?.length) return typeof decisions?.[baseKey] === 'boolean' ? [] : [nota];
+    const itens = nota.itens.filter(item => {
+      const key = baseKey + ':' + item.numero;
+      const itemDecision = decisions?.[key];
+      const legacy = decisions?.[baseKey] ?? decisions?.[nota.numero_nota];
+      if (typeof itemDecision !== 'boolean') return typeof legacy !== 'boolean';
+      return itemDecision && !isIndustryCompany && item.classificacao === 'revisar' && typeof decisions?.[key + ':st'] !== 'boolean';
+    });
+    return itens.length ? [{...nota, itens, valor_total: itens.reduce((sum,item)=>sum+item.valor,0)}] : [];
+  });
+  if (unresolved.length > 0) {
     if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';
     diagnostic?.stage('validacao', 'Processamento pausado para confirmação de bonificações.', {
-      pendencias: pending.length,
+      pendencias: unresolved.length,
     });
     return {
-      preAnalysis: { requer_decisao: true, notas_bonificacao: pending, itens_convenio_52_91: [] },
+      preAnalysis: { requer_decisao: true, notas_bonificacao: unresolved, itens_convenio_52_91: [] },
       notasProcessadas: [],
       notasIgnoradas: sources.ignoredNotes,
       itensExcluidos: [],
@@ -1095,7 +1108,7 @@ export async function processFiscalLocally(
         }
         if (typeof decision === 'boolean') {
           destination = decision
-            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado, note, context.mva_anexo, request.bonusDecisions)
+            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado, note, context.mva_anexo, request.bonusDecisions, context, Boolean(revendaAntecipacaoConfig))
             : 'difal';
         }
         bonusUsoConsumo = decision === false;
