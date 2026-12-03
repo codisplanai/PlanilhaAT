@@ -18,10 +18,11 @@ export function assessBonus(item: ExtractedItem, note: ExtractedNote, entries: L
   destination: TipoPlanilha | null = null, reclassified = false): BonusAssessment {
   if (destination && TAX_SUBSTITUTION_DESTINATIONS.has(destination)) return {classificacao:'tributaria', motivo:'Regra de CFOP do perfil'};
   if (reclassified && destination && PARTIAL_DESTINATIONS.has(destination)) return {classificacao:'parcial', motivo:'Reclassificação explícita do perfil'};
-  if (/^[0-8]?60$/.test(item.cstSped ?? '') || item.csosn === '500') return {classificacao:'tributaria', motivo:'ST anteriormente retida conforme CST/CSOSN'};
+  const cst = item.cstSped ?? (note.origemExtracao === 'sped' ? item.cstIcms ?? '' : '');
+  if (/^[0-8]?60$/.test(cst) || item.csosn === '500') return {classificacao:'tributaria', motivo:'ST anteriormente retida conforme CST/CSOSN'};
   const ncm = (item.ncm ?? '').replace(/\D/g, '');
   const cest = (item.cest ?? '').replace(/\D/g, '');
-  const date = note.dataEmissao.slice(0,10);
+  const date = (note.dataEmissao ?? '').slice(0,10);
   if (ncm.length !== 8 || ncm === '00000000' || !entries.length || !date.startsWith('2026-'))
     return {classificacao:'revisar', motivo:'NCM, competência ou catálogo insuficiente'};
   const candidates = entries.filter(e => {
@@ -29,9 +30,9 @@ export function assessBonus(item: ExtractedItem, note: ExtractedNote, entries: L
     return ((code && ncm.startsWith(code)) || (e.autopecas && !code && cest === '0199900')) &&
       (!e.vigencia_inicio || e.vigencia_inicio <= date) && (!e.vigencia_fim || e.vigencia_fim >= date);
   });
-  const evidence = /^[0-8]?(10|30|70)$/.test(item.cstSped ?? '') ||
+  const evidence = /^[0-8]?(10|30|70)$/.test(cst) ||
     /^(201|202|203)$/.test(item.csosn ?? '') || (item.vIcmsSt ?? 0) > 0;
-  const matches = candidates.filter(e => cest.length === 7 && (e.cest ?? []).some(c => c.replace(/\D/g,'') === cest));
+  const matches = candidates.filter(e => cest.length === 7 && (Array.isArray(e.cest) ? e.cest : [e.cest]).some(c => String(c ?? '').replace(/\D/g,'') === cest));
   if (evidence && matches.length && item.descricaoConfiavel) {
     const desc = normalizeDescription(item.descricao);
     const exact = matches.filter(e => !e.autopecas && desc && normalizeDescription(e.descricao ?? '') === desc);
