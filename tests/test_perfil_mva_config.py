@@ -103,8 +103,12 @@ def test_memoria_mva_validacao_de_assinatura_e_vigencia():
         MvaMemoryInput(**{**data,"vigencia_fim":"2026-10-01"})
     with pytest.raises(ValidationError):
         MvaMemoryInput(**{**data,"assinatura":"[]"})
+    assert MvaMemoryInput(**{**data,"justificativa":"    "}).justificativa == ""
+    open_rule = MvaMemoryInput(assinatura=signature, mva=90.15)
+    assert open_rule.justificativa == ""
+    assert open_rule.vigencia_inicio is None and open_rule.vigencia_fim is None
     with pytest.raises(ValidationError):
-        MvaMemoryInput(**{**data,"justificativa":"    "})
+        MvaMemoryInput(**{**data,"justificativa":"x"*501})
 
 def test_memoria_mva_persistencia_escopo_e_historico(client, db_session):
     import json
@@ -136,6 +140,15 @@ def test_memoria_mva_persistencia_escopo_e_historico(client, db_session):
     assert response.status_code == 200, response.text
     disabled = response.json()["configuracoes_extras"]["memoria_fiscal_mva"][0]
     assert not disabled["ativo"] and disabled["desativado_por"] and disabled["desativado_em"]
+    open_payload = {**payload, "regras": [{"assinatura": signature, "mva": 90.15}]}
+    response = client.post(url+"/memoria-mva", json=open_payload)
+    assert response.status_code == 200, response.text
+    rules = response.json()["configuracoes_extras"]["memoria_fiscal_mva"]
+    assert len(rules) == 2
+    assert rules[1]["ativo"] and rules[1]["justificativa"] == ""
+    assert rules[1]["vigencia_inicio"] is None and rules[1]["vigencia_fim"] is None
+    response = client.post(url+"/memoria-mva", json=open_payload)
+    assert len(response.json()["configuracoes_extras"]["memoria_fiscal_mva"]) == 2
 
 
 def test_memoria_bonificacao_api_escopo_vigencia_historico(client, db_session):
