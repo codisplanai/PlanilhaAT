@@ -1,7 +1,7 @@
 """Pré-análise das fontes antes do processamento fiscal definitivo."""
 
 import re
-from app.services.rules_engine.bonus_routing import assess_bonus
+from app.services.rules_engine.bonus_routing import assess_bonus_for_company, bonus_memory_signature
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -67,6 +67,7 @@ class PipelinePreAnalyzer:
         solicitacao: Solicitacao,
         ctes: Optional[List[Tuple[str, ExtractedCTeData]]] = None,
         decisoes_uso_consumo: Optional[Dict[str, bool]] = None,
+        cfop_resolver=None,
     ) -> Dict[str, Any]:
         ctes_list = ctes or []
         referenced_chaves = cls._eligible_cte_nfe_keys(ctes_list, empresa, solicitacao)
@@ -75,7 +76,7 @@ class PipelinePreAnalyzer:
         eligible_notes = cls._eligible_notes(notes, empresa, solicitacao, referenced_chaves)
         usage_pending = supplier_usage_pending(eligible_notes, empresa, decisoes_uso_consumo)
         pending = cls.detect_destination_decisions(
-            eligible_notes, empresa, decisoes_uso_consumo,
+            eligible_notes, empresa, decisoes_uso_consumo, cfop_resolver,
         )
         return {
             "requer_decisao": bool(pending or pending_ctes or usage_pending),
@@ -193,6 +194,7 @@ class PipelinePreAnalyzer:
         notes: List[Tuple[str, ExtractedNFData]],
         empresa=None,
         decisoes_uso_consumo=None,
+        cfop_resolver=None,
     ) -> List[Dict[str, Any]]:
         pending: List[Dict[str, Any]] = []
         for _filename, note in notes:
@@ -222,7 +224,7 @@ class PipelinePreAnalyzer:
                     "serie": note.serie or "",
                     "cnpj_emitente": note.cnpj_emitente or "",
                     "nome_emitente": note.raw_metadata.get("emit_nome") or "",
-                    "itens": [{"numero": item.item_numero, "descricao": item.descricao, "ncm": item.ncm, "cest": item.cest, "cfop": item.cfop, "valor": item.v_total, **assess_bonus(note, item)} for item in bonus_items],
+                    "itens": [{"numero": item.item_numero, "descricao": item.descricao, "ncm": item.ncm, "cest": item.cest, "cfop": item.cfop, "valor": item.v_total, "assinatura_memoria": bonus_memory_signature(note,item,empresa) if empresa else None, "data_emissao": note.data_emissao.date().isoformat() if note.data_emissao else None, **assess_bonus_for_company(note,item,empresa,cfop_resolver)} for item in bonus_items],
                     "cfops": cfops,
                     "valor_total": total,
                     "tem_credito": has_credit,

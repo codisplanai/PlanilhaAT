@@ -174,6 +174,8 @@ class ItemBonificacaoPendenciaOut(BaseModel):
     valor: Decimal
     classificacao: Optional[str] = None
     motivo: Optional[str] = None
+    assinatura_memoria: Optional[str] = None
+    data_emissao: Optional[str] = None
 
 
 class NotaBonificacaoPendenciaOut(BaseModel):

@@ -174,7 +174,7 @@ class ProcessingPipelineService:
         )
 
         return PipelinePreAnalyzer.analyze(
-            sources.notes, empresa, solicitacao, ctes=getattr(sources, "ctes", None) or []
+            sources.notes, empresa, solicitacao, ctes=getattr(sources, "ctes", None) or [], cfop_resolver=self.cfop_resolver
         )
 
     def process_solicitacao(
@@ -388,7 +388,7 @@ class ProcessingPipelineService:
 
                         if is_revenda is not None:
                             if is_revenda:
-                                destino_item = route_bonus_revenda(item, destino_item, resolucao_cfop.reclassificado, nf_data, decisoes_bonificacao)
+                                destino_item = route_bonus_revenda(item, destino_item, resolucao_cfop.reclassificado, nf_data, decisoes_bonificacao, empresa, bool(revenda_tributaria_config))
                             else:
                                 destino_item = DIFAL
                                 bonificacao_uso_consumo = True

@@ -149,6 +149,7 @@ class NFeXMLExtractor(BaseNFEExtractor):
             st_reduction = Decimal("0.00")
             origem_mercadoria = None
             csosn_item = None
+            cst_xml_item = None
             icms_elem = self._find_elem(imposto, "ICMS")
             
             if icms_elem is not None:
@@ -159,6 +160,7 @@ class NFeXMLExtractor(BaseNFEExtractor):
                     if orig_val:
                         origem_mercadoria = orig_val.strip()
 
+                    cst_xml_item = self._get_text(icms_group, "CST") or None
                     # CSOSN para Simples Nacional
                     csosn_val = self._get_text(icms_group, "CSOSN")
                     if csosn_val:
@@ -242,6 +244,7 @@ class NFeXMLExtractor(BaseNFEExtractor):
                 frete_fob_st_mva=frete_fob_st_mva,
                 frete_fob_st_reducao=st_reduction / 100 if frete_fob_st_mva is not None else None,
                 origem_mercadoria=origem_mercadoria,
+                cst_xml=cst_xml_item,
                 csosn=csosn_item,
                 v_desc=v_desc,
             ))
