@@ -112,6 +112,15 @@ class TemplateFiller:
             current_row = start_row + index
             row = dict(source_row)
             row.setdefault("item_index", index + 1)
+            if all(field in column_indices for field in ("mva", "reducao", "red")):
+                reduction = row.get("reducao")
+                try:
+                    reduction = Decimal(str(reduction)) if reduction is not None else None
+                    applied = reduction is not None and reduction.is_finite() and reduction > 0
+                except (ValueError, ArithmeticError):
+                    applied = False
+                row["reducao"] = reduction if applied else None
+                row["red"] = "S" if applied else "N"
             # RP-158: o valor contábil E deve ser sem IPI, pois H já soma F.
             # Não modificar fórmulas, mapeamentos de outros modelos ou registros persistidos.
             rp158 = all(column_indices.get(field) == col for field, col in (
@@ -204,6 +213,8 @@ class TemplateFiller:
 
             # Clona antes do preenchimento e antes da remoção das abas extras.
             fcp_worksheet = workbook.copy_worksheet(worksheet) if fcp_rows else None
+            if fcp_worksheet is not None:
+                fcp_worksheet.protection = copy.copy(worksheet.protection)
 
             # Preservação de logo/imagem: se a aba selecionada não tiver imagens mas outra aba contiver,
             # transfere para ela; e replica em bytes independentes para a aba FCP clonada.
@@ -228,6 +239,15 @@ class TemplateFiller:
             )
             start_row = int(mapping.get("start_row", 4))
             column_indices = cls._resolve_column_indices(mapping)
+            if "mva" in column_indices and "reducao" in column_indices and "red" not in column_indices:
+                used = set(column_indices.values())
+                candidates = [
+                    cell.column for cell in worksheet[start_row - 1]
+                    if cell.column not in used and isinstance(cell.value, str)
+                    and re.fullmatch(r"RED\.?", cell.value.strip(), re.IGNORECASE)
+                ]
+                if len(candidates) == 1:
+                    column_indices["red"] = candidates[0]
             percentage_format = mapping.get("aliquota_format") or mapping.get(
                 "extra_options", {}
             ).get("aliquota_format", "decimal")

@@ -160,3 +160,31 @@ def test_datas_excel_formato_brasileiro_principal_e_fcp(tmp_path):
             assert sheet[f"D{row_idx}"].value == f"=B{row_idx}+1"
     assert result.worksheets[0].protection.sheet
     result.close()
+
+
+def test_tributaria_reducao_indicador_em_mercadoria_frete_e_fcp(tmp_path):
+    source = str(tmp_path / "at_reducao.xlsx")
+    output = str(tmp_path / "at_resultado.xlsx")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Planilha AT"
+    ws["H3"], ws["I3"], ws["J3"], ws["K3"], ws["L3"], ws["S3"] = "MVA", "Redução", "A.DST", "A.ORI", "RED.", "Pago"
+    for row in range(4, 9):
+        ws[f"N{row}"] = f'=IF(L{row}="S",100*(1-I{row}/100),100)'
+        ws[f"I{row}"], ws[f"L{row}"] = 99, "S"
+    ws["N9"] = "=SUM(N4:N8)"
+    ws.protection.sheet = True
+    wb.save(source)
+    wb.close()
+    mapping = {"start_row":4,"sheet_name":"Planilha AT","aliquota_format":"percent_number","columns":{"mva":"H","a_dst":"J","a_ori":"K"}}
+    rows = [{"mva":Decimal("0.6439"),"reducao":Decimal("0.41463"),"red":"n"},{"reducao":None,"red":"S"},{"reducao":Decimal("0"),"red":"S"}]
+    fcp = [{"reducao":None,"red":"S"},{"reducao":Decimal("0.1"),"red":"N"}]
+    TemplateFiller.fill_template(source,mapping,rows,output,fcp_rows=fcp)
+    wb = openpyxl.load_workbook(output,data_only=False)
+    main, separate = wb.worksheets
+    assert [(main[f"I{r}"].value,main[f"L{r}"].value) for r in range(4,8)] == [(41.463,"S"),(None,"N"),(None,"N"),(None,None)]
+    assert [(separate[f"I{r}"].value,separate[f"L{r}"].value) for r in range(4,7)] == [(None,"N"),(10,"S"),(None,None)]
+    assert main["N4"].value == '=IF(L4="S",100*(1-I4/100),100)'
+    assert separate["N9"].value == "=SUM(N4:N8)"
+    assert main.protection.sheet and separate.protection.sheet
+    wb.close()

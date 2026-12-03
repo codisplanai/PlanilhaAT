@@ -81,7 +81,8 @@ def _resolve_note_reducao(
         if metadata.get("reducao") is not None
         else metadata.get("reducao_aplicada")
     )
-    return _parse_optional_decimal(raw)
+    reduction = _parse_optional_decimal(raw)
+    return reduction if reduction is not None and reduction.is_finite() and reduction > 0 else None
 
 
 def _base_note_row(note: NotaFiscalProcessada) -> Dict[str, Any]:
@@ -97,6 +98,7 @@ def _base_note_row(note: NotaFiscalProcessada) -> Dict[str, Any]:
     subitem_index = int(metadata.get("subitem_index") or note.item_numero or 1)
     numero_nota_formatado = f"{note.numero_nota}*" if subitem_index > 1 else note.numero_nota
 
+    reduction = _resolve_note_reducao(note, metadata)
     return {
         "numero_nota": numero_nota_formatado,
         "serie": note.serie,
@@ -114,8 +116,8 @@ def _base_note_row(note: NotaFiscalProcessada) -> Dict[str, Any]:
         "base_calculo": note.base_calculo,
         "ipi_despesas": note.ipi_despesas if note.ipi_despesas is not None else Decimal("0.00"),
         "mva": Decimal(str(metadata.get("mva") or "0")),
-        "reducao": _resolve_note_reducao(note, metadata),
-        "red": "",
+        "reducao": reduction,
+        "red": ("S" if reduction is not None else "N") if note.destino_planilha in DESTINOS_TRIBUTARIA else "",
         "aliq_simples": metadata.get("aliq_simples") or "N",
     }
 
