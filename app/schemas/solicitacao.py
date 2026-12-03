@@ -165,7 +165,21 @@ class SolicitacaoListOut(BaseModel):
         orm_mode = True
 
 
+class ItemBonificacaoPendenciaOut(BaseModel):
+    numero: int
+    descricao: str
+    ncm: str
+    cest: str
+    cfop: str
+    valor: Decimal
+    classificacao: Optional[str] = None
+    motivo: Optional[str] = None
+    assinatura_memoria: Optional[str] = None
+    data_emissao: Optional[str] = None
+
+
 class NotaBonificacaoPendenciaOut(BaseModel):
+    itens: List[ItemBonificacaoPendenciaOut] = Field(default_factory=list)
     chave_acesso: str
     numero_nota: str
     serie: Optional[str] = ""

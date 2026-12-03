@@ -16,14 +16,15 @@ import { Badge } from './ui/Badge';
 import { formatCurrency } from '../lib/formatters';
 import { useManagedTimeout } from '../hooks/useManagedTimeout';
 import { initialBonusDecisions } from '../lib/bonusDecisions';
-import type { NotaBonificacaoPendencia } from '../types/solicitacao';
+import type { BonusMemoryInput } from '../types/perfil';
+import type { NotaBonificacaoPendencia, ItemBonificacaoPendencia } from '../types/solicitacao';
 
 export interface ModalConfirmacaoBonificacaoProps {
   isOpen: boolean;
   onClose: () => void;
   notas: NotaBonificacaoPendencia[];
   xmlFiles?: File[];
-  onConfirm: (decisoes: Record<string, boolean>) => void;
+  onConfirm: (decisoes: Record<string, boolean>, memoria?: BonusMemoryInput[]) => void;
   isProcessing?: boolean;
   /** Empresa industrial: escolhe entre uso/consumo (DIFAL) e ignorar. */
   industria?: boolean;
@@ -53,12 +54,12 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
     }
     : {
       titulo: 'Destinação de Mercadorias (CFOP 6910, 6911, 6949)',
-      subtitulo: 'Defina se as mercadorias recebidas serão destinadas à revenda (Antecipação Parcial) ou uso/consumo (DIFAL).',
-      opcaoTrue: 'Revenda (Parcial)',
+      subtitulo: 'Defina se as mercadorias recebidas serão destinadas à revenda (Parcial ou Tributária) ou uso/consumo (DIFAL).',
+      opcaoTrue: 'Revenda',
       opcaoFalse: 'Uso/Consumo (DIFAL)',
-      todasTrue: 'Marcar todas como Revenda (Parcial)',
+      todasTrue: 'Marcar todas como Revenda',
       todasFalse: 'Marcar todas como Uso/Consumo (DIFAL)',
-      resumoTrue: 'para revenda (Parcial)',
+      resumoTrue: 'para revenda',
       resumoFalse: 'para uso/consumo (DIFAL)',
     };
   const [decisoes, setDecisoes] = useState<Record<string, boolean>>({});
@@ -73,16 +74,29 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
     }
   }, [notas, industria]);
 
+  const linhas = notas.flatMap<{ nota: NotaBonificacaoPendencia; item?: ItemBonificacaoPendencia; key: string }>(nota => nota.itens?.length
+    ? nota.itens.map(item => ({ nota, item, key: (nota.chave_acesso || nota.numero_nota) + ':' + item.numero }))
+    : [{ nota, key: nota.chave_acesso || nota.numero_nota }]);
+
+  const [stDecisions, setStDecisions] = useState<Record<string, boolean>>({});
+  const [memoryDrafts, setMemoryDrafts] = useState<Record<string,{justificativa:string;vigencia_fim:string}>>({});
+  useEffect(() => { setStDecisions({}); setMemoryDrafts({}); }, [notas]);
+  const memorias = linhas.flatMap(({item,key}) => {
+    const draft = memoryDrafts[key];
+    if (!decisoes[key] || industria || item?.classificacao !== 'revisar' || !draft || !item.assinatura_memoria || !item.data_emissao || typeof stDecisions[key+':st'] !== 'boolean') return [];
+    return [{assinatura:item.assinatura_memoria,tributaria:stDecisions[key+':st'],justificativa:draft.justificativa.trim(),vigencia_inicio:item.data_emissao,vigencia_fim:draft.vigencia_fim}];
+  });
+  const memoryInvalid = memorias.some(r=>r.justificativa.length<5 || r.vigencia_fim<r.vigencia_inicio || r.vigencia_fim.slice(0,4)!==r.vigencia_inicio.slice(0,4));
+  const faltamRevisoes = !industria && linhas.some(({ item, key }) =>
+    decisoes[key] && item?.classificacao === 'revisar' && typeof stDecisions[key + ':st'] !== 'boolean');
+
   const handleToggle = (key: string, value: boolean) => {
     setDecisoes((prev) => ({ ...prev, [key]: value }));
   };
 
   const handleSetAll = (value: boolean) => {
     const updated: Record<string, boolean> = {};
-    notas.forEach((nota) => {
-      const key = nota.chave_acesso || nota.numero_nota;
-      updated[key] = value;
-    });
+    linhas.forEach(({ key }) => { updated[key] = value; });
     setDecisoes(updated);
   };
 
@@ -101,7 +115,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
   };
 
   const totalParaRevenda = Object.values(decisoes).filter(Boolean).length;
-  const totalNaoRevenda = notas.length - totalParaRevenda;
+  const totalNaoRevenda = linhas.length - totalParaRevenda;
 
   return (
     <Modal
@@ -132,17 +146,17 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
               Mercadorias em <strong>bonificação (CFOP 6910 / 2910)</strong>,{' '}
               <strong>amostra grátis (CFOP 6911 / 2911)</strong> ou{' '}
               <strong>outras saídas (CFOP 6949 / 2949)</strong> destinadas para comercialização/revenda
-              serão incluídas na <strong>Planilha de Antecipação Parcial</strong>. Caso sejam destinadas
+              serão classificadas entre <strong>Antecipação Parcial e Tributária</strong> conforme as regras fiscais. Caso sejam destinadas
               ao uso ou consumo do estabelecimento, serão direcionadas para a <strong>Planilha de DIFAL</strong>.
             </p>
           </div>
         </div>
 
         {/* Ações em Massa */}
-        {notas.length > 1 && (
+        {linhas.length > 1 && (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-xs text-slate-500 font-medium">
-              {notas.length} nota(s) fiscal(is) identificada(s):
+              {linhas.length} item(ns) / nota(s) para confirmação:
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -165,8 +179,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
 
         {/* Lista de Notas Fiscais */}
         <div className="max-h-[380px] overflow-y-auto space-y-3 pr-1 divide-y divide-slate-100">
-          {notas.map((nota) => {
-            const key = nota.chave_acesso || nota.numero_nota;
+          {linhas.map(({ nota, item, key }) => {
             const isRevenda = Boolean(decisoes[key]);
 
             return (
@@ -187,7 +200,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                         NF-e nº {nota.numero_nota}
                         {nota.serie && <span className="text-slate-400 font-normal">Série {nota.serie}</span>}
                       </span>
-                      {nota.cfops.map((cfop) => (
+                      {(item ? [item.cfop] : nota.cfops).map((cfop) => (
                         <Badge key={cfop} size="sm" variant="purple">
                           CFOP {cfop}
                         </Badge>
@@ -200,6 +213,37 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                         {nota.tem_credito ? 'Crédito destacado' : 'Sem crédito destacado'}
                       </Badge>
                     </div>
+
+                    {item && <div className="space-y-1 text-xs">
+                      <p className="font-semibold">Item {item.numero} — {item.descricao}</p>
+                      <p>NCM {item.ncm} · CEST {item.cest || 'não informado'}</p>
+                      {!industria && isRevenda && item.classificacao && <div>
+                        <p className="text-slate-600">{item.motivo}</p>
+                        {item.classificacao === 'revisar' ? <label className="block text-amber-800">
+                          Conferir enquadramento ST
+                          <select className="block w-full rounded border p-2 mt-1" value={typeof stDecisions[key + ':st'] === 'boolean' ? String(stDecisions[key + ':st']) : ''}
+                            onChange={e => { const value = e.target.value; setStDecisions(prev => { const next = { ...prev }; if (!value) delete next[key + ':st']; else next[key + ':st'] = value === 'true'; return next; }); }}>
+                            <option value="">Selecione o enquadramento</option>
+                            <option value="false">Antecipação Parcial</option>
+                            <option value="true">Antecipação Tributária</option>
+                          </select>
+                        </label> : <p className="font-medium">Indicação fiscal: {item.classificacao === 'tributaria' ? 'Tributária' : 'Parcial'} (sujeita às regras do perfil)</p>}
+                        {item.classificacao === 'revisar' && item.assinatura_memoria && item.data_emissao && typeof stDecisions[key+':st'] === 'boolean' && <div className="mt-2 rounded-lg border border-slate-200 p-2 space-y-2">
+                          <label className="flex items-center gap-2 font-medium">
+                            <input type="checkbox" checked={Boolean(memoryDrafts[key])} onChange={e=>{const checked=e.target.checked;setMemoryDrafts(prev=>{const next={...prev};if(checked)next[key]={justificativa:'',vigencia_fim:item.data_emissao!.slice(0,4)+'-12-31'};else delete next[key];return next;});}}/>
+                            Salvar decisão para esta empresa
+                          </label>
+                          {memoryDrafts[key] && <>
+                            <label className="block">Justificativa fiscal
+                              <textarea className="block w-full rounded border p-2" maxLength={500} value={memoryDrafts[key].justificativa} onChange={e=>{const value=e.target.value;setMemoryDrafts(prev=>({...prev,[key]:{...prev[key],justificativa:value}}));}}/>
+                            </label>
+                            <label className="block">Vigência até
+                              <input type="date" className="block rounded border p-2" min={item.data_emissao} max={item.data_emissao.slice(0,4)+'-12-31'} value={memoryDrafts[key].vigencia_fim} onChange={e=>{const value=e.target.value;setMemoryDrafts(prev=>({...prev,[key]:{...prev[key],vigencia_fim:value}}));}}/>
+                            </label>
+                          </>}
+                        </div>}
+                      </div>}
+                    </div>}
 
                     {/* Emitente */}
                     <div className="text-xs text-slate-600 flex items-center gap-1.5 truncate">
@@ -253,7 +297,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
                         Valor dos Itens
                       </span>
                       <span className="font-bold text-slate-900 text-sm sm:text-base">
-                        {formatCurrency(nota.valor_total)}
+                        {formatCurrency(item?.valor ?? nota.valor_total)}
                       </span>
                     </div>
 
@@ -291,6 +335,8 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
           })}
         </div>
 
+        {memoryInvalid && <p role="status" className="text-xs text-amber-800">Informe justificativa fiscal e vigência válida para salvar a memória.</p>}
+        {faltamRevisoes && <p role="status" className="text-xs text-amber-800">Confirme o enquadramento dos itens de revenda destacados antes de continuar.</p>}
         {/* Resumo e Botões de Rodapé */}
         <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="text-xs text-slate-600">
@@ -322,7 +368,8 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
             <Button
               type="button"
               variant="primary"
-              onClick={() => onConfirm(decisoes)}
+              onClick={() => onConfirm({ ...decisoes, ...stDecisions }, memorias)}
+              disabled={faltamRevisoes || memoryInvalid || isProcessing}
               isLoading={isProcessing}
               leftIcon={<FileSpreadsheet className="w-4 h-4" />}
               className="flex-1 sm:flex-initial"

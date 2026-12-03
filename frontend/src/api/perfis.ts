@@ -7,12 +7,15 @@ import type {
   PerfilRegrasCreate,
   PerfilRegrasUpdate,
   MvaMemoryBatch,
+  BonusMemoryInput,
 } from '../types/perfil';
 
 const perfilCrud = createCrudApi<PerfilRegras, PerfilRegrasCreate, PerfilRegrasUpdate>('/perfis-regras');
 
 export const perfisApi = {
   ...perfilCrud,
+  salvarMemoriaBonificacao: async (id:number,payload:{empresa_id:number;regras:BonusMemoryInput[]}):Promise<PerfilRegras> => (await apiClient.post<PerfilRegras>(`/perfis-regras/${id}/memoria-bonificacao`,payload)).data,
+  desativarMemoriaBonificacao: async (id:number,regra:string):Promise<PerfilRegras> => (await apiClient.post<PerfilRegras>(`/perfis-regras/${id}/memoria-bonificacao/${encodeURIComponent(regra)}/desativar`)).data,
   salvarMemoriaMva: async (id:number,payload:MvaMemoryBatch):Promise<PerfilRegras> => (await apiClient.post<PerfilRegras>(`/perfis-regras/${id}/memoria-mva`,payload)).data,
   desativarMemoriaMva: async (id:number,regra:string):Promise<PerfilRegras> => (await apiClient.post<PerfilRegras>(`/perfis-regras/${id}/memoria-mva/${encodeURIComponent(regra)}/desativar`)).data,
   duplicar: async (id: number, nome: string): Promise<PerfilRegras> => {
