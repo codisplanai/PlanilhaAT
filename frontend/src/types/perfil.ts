@@ -45,8 +45,8 @@ export interface MvaMemoryInput {
   assinatura: string;
   mva: number;
   justificativa: string;
-  vigencia_inicio: string;
-  vigencia_fim: string;
+  vigencia_inicio?: string | null;
+  vigencia_fim?: string | null;
 }
 export interface MvaMemoryRule extends MvaMemoryInput {
   id: string;

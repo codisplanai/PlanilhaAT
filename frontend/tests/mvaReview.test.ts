@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { validMvaDecision, manualMvaEngineValue, mvaReviewKey, groupMvaPendencies, batchMvaDecisions, mvaMemorySignature, resolveMvaMemory } from '../src/lib/localProcessing/mvaReview.ts';
 import type { ExtractedItem, ExtractedNote } from '../src/lib/localProcessing/domain.ts';
 
-test('MVA manual exige justificativa, número finito e não negativo',()=>{
+test('MVA manual aceita justificativa opcional e exige número finito e não negativo',()=>{
   assert.equal(validMvaDecision({mva:90.15,justificativa:'Anexo 1, caso geral'}),true);
   assert.equal(validMvaDecision({mva:null,justificativa:'Base PMPF'}),true);
   for(const mva of [-1,NaN,Infinity,10001]) assert.equal(validMvaDecision({mva,justificativa:'Anexo 1'}),false);
-  assert.equal(validMvaDecision({mva:90.15,justificativa:''}),false);
+  assert.equal(validMvaDecision({mva:90.15,justificativa:''}),true);
   assert.equal(manualMvaEngineValue(0.5),.005);
   assert.equal(manualMvaEngineValue(90.15),90.15);
 });
@@ -63,7 +63,7 @@ test('decisão em lote respeita seleção e validação, inclusive manter penden
   const [group]=groupMvaPendencies([pending('a'),pending('b')]);
   const d={mva:90.15,justificativa:'Fundamento fiscal'};
   assert.deepEqual(batchMvaDecisions(group,['b','fora'],d),{b:d});
-  assert.deepEqual(batchMvaDecisions(group,['a'],{mva:90,justificativa:''}),{});
+  assert.deepEqual(batchMvaDecisions(group,['a'],{mva:90,justificativa:''}),{a:{mva:90,justificativa:''}});
   assert.deepEqual(batchMvaDecisions(group,['a','b'],{mva:null,justificativa:'PMPF vigente'}),{a:{mva:null,justificativa:'PMPF vigente'},b:{mva:null,justificativa:'PMPF vigente'}});
 });
 
@@ -80,6 +80,9 @@ test('memória fiscal exige assinatura exata, escopo, vigência e ausência de c
   context.perfil.configuracoes_extras.memoria_fiscal_mva=[rule];
   assert.equal(resolveMvaMemory(context,signature,'2026-12-01')?.mva,90.15);
   assert.equal(resolveMvaMemory(context,signature,'2027-01-01'),undefined);
+  context.perfil.configuracoes_extras.memoria_fiscal_mva=[{...rule,vigencia_inicio:null,vigencia_fim:null,justificativa:''}];
+  assert.equal(resolveMvaMemory(context,signature,'2027-01-01')?.mva,90.15);
+  context.perfil.configuracoes_extras.memoria_fiscal_mva=[rule];
   assert.equal(resolveMvaMemory(context,mvaMemorySignature({...params,item:{...item,descricao:'GONZO 1/4" COM FURO'}}),'2026-12-01'),undefined);
   assert.equal(mvaMemorySignature({...params,note:{...note,rawMetadata:{}}}),undefined);
   const conditional=mvaMemorySignature({...params,motivo:'MVA pendente: mais de um caso de MVA'})!;

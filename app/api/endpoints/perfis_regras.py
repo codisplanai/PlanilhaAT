@@ -140,9 +140,9 @@ def copiar_regras_para_perfis(id: int, payload: PerfilRegrasCopiarRegras, db: Se
 class MvaMemoryInput(BaseModel):
     assinatura: str = Field(..., min_length=10, max_length=2000)
     mva: float = Field(..., ge=0, le=10000)
-    justificativa: str = Field(..., min_length=5, max_length=500)
-    vigencia_inicio: date
-    vigencia_fim: date
+    justificativa: str = Field(default="", max_length=500)
+    vigencia_inicio: date | None = None
+    vigencia_fim: date | None = None
 
     @validator("assinatura")
     def valid_signature(cls, value):
@@ -176,14 +176,11 @@ class MvaMemoryInput(BaseModel):
 
     @validator("justificativa")
     def valid_reason(cls, value):
-        value = value.strip()
-        if len(value) < 5:
-            raise ValueError("Justificativa fiscal obrigatória.")
-        return value
+        return value.strip()
 
     @validator("vigencia_fim")
     def valid_end(cls, value, values):
-        if values.get("vigencia_inicio") and value < values["vigencia_inicio"]:
+        if value is not None and values.get("vigencia_inicio") and value < values["vigencia_inicio"]:
             raise ValueError("Vigência final anterior à inicial.")
         return value
 
@@ -230,7 +227,8 @@ def salvar_memoria_mva(id: int, payload: MvaMemoryBatch, db: Session = Depends(g
         if not math.isfinite(entry.mva):
             raise HTTPException(status_code=422, detail="MVA inválida.")
         new = {"assinatura": entry.assinatura, "mva": entry.mva, "justificativa": entry.justificativa,
-               "vigencia_inicio": entry.vigencia_inicio.isoformat(), "vigencia_fim": entry.vigencia_fim.isoformat(),
+               "vigencia_inicio": entry.vigencia_inicio.isoformat() if entry.vigencia_inicio else None,
+               "vigencia_fim": entry.vigencia_fim.isoformat() if entry.vigencia_fim else None,
                "empresa_id": scope, "perfil_id": id}
         if any(all(r.get(k) == v for k,v in new.items()) and r.get("ativo") is True for r in rules):
             continue
