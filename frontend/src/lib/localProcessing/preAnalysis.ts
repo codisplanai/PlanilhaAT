@@ -262,7 +262,7 @@ export function convenio5291PreAnalysis(
       if (!forceUsage && BONUS_SUFFIXES.has(suffix) && bonusDecisions) {
         const decision = bonusDecision(note, item, bonusDecisions);
         if (decision === true && industryCompany) continue;
-        if (typeof decision === 'boolean') destination = decision ? routeBonusRevenda(item, destination, cfopResolution.reclassificado) : 'difal';
+        if (typeof decision === 'boolean') destination = decision ? routeBonusRevenda(item, destination, cfopResolution.reclassificado, note, context.mva_anexo, bonusDecisions) : 'difal';
       }
       if (!destination) continue;
 

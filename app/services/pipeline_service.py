@@ -388,7 +388,7 @@ class ProcessingPipelineService:
 
                         if is_revenda is not None:
                             if is_revenda:
-                                destino_item = route_bonus_revenda(item, destino_item, resolucao_cfop.reclassificado)
+                                destino_item = route_bonus_revenda(item, destino_item, resolucao_cfop.reclassificado, nf_data, decisoes_bonificacao)
                             else:
                                 destino_item = DIFAL
                                 bonificacao_uso_consumo = True

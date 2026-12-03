@@ -1094,7 +1094,7 @@ export async function processFiscalLocally(
         }
         if (typeof decision === 'boolean') {
           destination = decision
-            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado)
+            ? routeBonusRevenda(item, destination, cfopResolution.reclassificado, note, context.mva_anexo, request.bonusDecisions)
             : 'difal';
         }
         bonusUsoConsumo = decision === false;
