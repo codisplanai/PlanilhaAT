@@ -40,11 +40,6 @@ export function ModalConfirmacaoUsoConsumo({ notas, xmlFiles, onClose, onConfirm
     subtitle="Confirme a destinação dos itens identificados.">
     <div className="space-y-4 text-slate-800">
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="font-medium">{notas.length} {notas.length === 1 ? 'nota para revisão' : 'notas para revisão'}</span>
-          <span aria-live="polite" className="text-slate-500">{ready} de {notas.length} concluídas</span>
-        </div>
-        <progress aria-label="Progresso da revisão" className="block h-1.5 w-full accent-emerald-600" value={ready} max={notas.length || 1}/>
         {notas.length > 1 && <div className="flex flex-wrap items-center gap-2 pt-1">
           <span className="mr-auto text-xs text-slate-600">Aplicar a todas</span>
           <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={() => chooseAll(true)}>Enviar ao DIFAL</Button>
