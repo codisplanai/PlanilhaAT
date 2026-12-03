@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, CheckCircle2, ChevronDown, Circle, Copy, FileCheck, Percent } from 'lucide-react';
 import { Button } from './ui/Button';
 import { Modal } from './ui/Modal';
+import { fiscalChoice, fiscalConfirm, FiscalProgress } from './ui/FiscalModalVisuals';
 import { DanfeButton } from './DanfeButton';
 import { useManagedTimeout } from '../hooks/useManagedTimeout';
 import { formatCurrency, formatPercent } from '../lib/formatters';
@@ -76,63 +77,63 @@ export const ModalConfirmacaoConvenio5291: React.FC<Props> = ({
 
   const ready = itens.filter(item => reviewed[item.decision_key]).length;
   const remaining = itens.length - ready;
-  const choiceClass = (selected: boolean) =>
-    'flex min-w-0 flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ' +
-    (selected ? 'border-emerald-600 bg-emerald-50/50 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50');
 
   return (
     <Modal isOpen={isOpen} onClose={() => { if (!isProcessing) onClose(); }}
-      title="Redução de base de cálculo" subtitle="Convênio ICMS 52/91" maxWidth="4xl">
-      <div className="space-y-4 text-slate-800">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="font-medium">{itens.length} {itens.length === 1 ? 'produto para revisão' : 'produtos para revisão'}</span>
-            <span aria-live="polite" className="text-slate-500">{ready} de {itens.length} concluídos</span>
+      title="Redução de base de cálculo" subtitle="Convênio ICMS 52/91" maxWidth="4xl" fiscalHeader={{icon:<Percent className="h-6 w-6"/>,progress:<FiscalProgress done={ready} total={itens.length}/>}} footer={<div className="border-t border-slate-200 pt-3 space-y-3">
+          <p role="status" className="text-sm text-slate-600">{remaining ? remaining + (remaining === 1 ? ' item aguardando revisão' : ' itens aguardando revisão') : 'Todos os itens revisados'}</p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-slate-600">{totals.apply} aplicar Convênio · {totals.normal} tratamento normal (inclui sugestões ainda não confirmadas)</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={onClose} disabled={isProcessing}>Cancelar</Button>
+              <Button type="button" variant="primary" className={fiscalConfirm} disabled={remaining > 0 || isProcessing} isLoading={isProcessing}
+                onClick={() => onConfirm(decisoes)} leftIcon={<ArrowRight className="h-4 w-4"/>}>Confirmar e continuar</Button>
+            </div>
           </div>
-          <progress aria-label="Progresso da revisão" className="block h-1.5 w-full accent-emerald-600" value={ready} max={itens.length || 1}/>
-        </div>
-        <div className="max-h-[48dvh] sm:max-h-[52dvh] overflow-y-auto space-y-3 pr-1">
+        </div>}>
+      <div className="space-y-4 text-slate-800">
+        <div className="space-y-4">
           {itens.map(item => {
             const selected = decisoes[item.decision_key];
             const checked = Boolean(reviewed[item.decision_key]);
             const open = Boolean(expanded[item.decision_key]);
             const identicalCount = itens.filter(candidate => groupIdentity(candidate) === groupIdentity(item) && (selected !== 'anexo_i' || candidate.alternativa_anexo_i)).length;
             const anexo = item.anexo ?? 'I';
-            return <article key={item.decision_key} className="rounded-xl border border-slate-200 p-4 space-y-3">
+            return <article key={item.decision_key} className="rounded-xl border border-slate-300 bg-white p-4 sm:p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex-1 min-w-[160px] space-y-1">
-                  <p className="text-xs text-slate-500">NF-e {item.numero_nota} · Item {item.item_numero}</p>
-                  <p className="font-semibold text-base text-slate-900 break-words">{item.descricao}</p>
+                  <p className="text-sm font-semibold text-blue-800">NF-e {item.numero_nota} · Item {item.item_numero}</p>
+                  <p className="text-lg sm:text-xl font-bold text-slate-900 break-words">{item.descricao}</p>
                   <p className="text-xs text-slate-600">{item.fornecedor || 'Fornecedor não identificado'} · NCM {item.ncm}</p>
                 </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-xs text-slate-500">Base proposta</p>
-                  <p className="font-bold text-slate-900 tabular-nums">{formatCurrency(item.base_sem_ipi)}</p>
+                <div className="shrink-0 rounded-lg bg-slate-100 p-3 text-right">
+                  <p className="text-xs text-slate-600">Base proposta</p>
+                  <p className="text-xl font-bold text-slate-900 tabular-nums">{formatCurrency(item.base_sem_ipi)}</p>
                 </div>
               </div>
-              <div className="rounded-lg bg-slate-50 p-3 space-y-1">
-                <p className="text-xs text-slate-500">Possível enquadramento fiscal</p>
-                <p className="text-sm font-semibold">Convênio 52/91 · Anexo {item.alternativa_anexo_i ? 'I ou II' : anexo}{item.item_legal ? ' · Item ' + item.item_legal : ''}</p>
+              <div className="rounded-lg border-l-4 border-blue-600 bg-blue-50 p-3 space-y-2">
+                <p className="text-xs text-slate-600">Possível enquadramento fiscal</p>
+                <p className="text-base font-bold">Convênio 52/91 · Anexo {item.alternativa_anexo_i ? 'I ou II' : anexo}{item.item_legal ? ' · Item ' + item.item_legal : ''}</p>
                 {item.descricao_legal && <p className="text-xs text-slate-700">{item.descricao_legal}</p>}
                 <p className="text-xs text-slate-600">Motivo da revisão: {item.motivo}</p>
-                {!checked && <p className="text-xs text-slate-500">Sugestão do sistema: {selected === true ? 'Aplicar Anexo ' + anexo : selected === 'anexo_i' ? 'Aplicar Anexo I' : 'Não aplicar'}. Confirme abaixo.</p>}
+                {!checked && <p className="text-xs text-slate-600">Sugestão do sistema: {selected === true ? 'Aplicar Anexo ' + anexo : selected === 'anexo_i' ? 'Aplicar Anexo I' : 'Não aplicar'}. Confirme abaixo.</p>}
               </div>
-              <p className="text-sm font-medium">Aplicar a redução de base de cálculo?</p>
-              <div role="group" aria-label={'Redução do item ' + item.item_numero} className="grid grid-cols-2 gap-2">
+              <p className="text-base font-semibold">Aplicar a redução de base de cálculo?</p>
+              <div role="group" aria-label={'Redução do item ' + item.item_numero} className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                 <button type="button" disabled={isProcessing} aria-pressed={checked && selected === true}
-                  onClick={() => setDecision(item,true)} className={choiceClass(checked && selected === true)}>
-                  <span className="flex w-full items-center justify-between"><Percent className="h-4 w-4"/>{checked && selected === true ? <CheckCircle2 className="h-4 w-4 text-emerald-600"/> : <Circle className="h-4 w-4 text-slate-400"/>}</span>
-                  <span className="text-sm font-semibold">Aplicar redução</span><span className="text-xs text-slate-500">Anexo {anexo}</span>
+                  onClick={() => setDecision(item,true)} className={fiscalChoice('green',checked && selected === true)}>
+                  <span className="flex w-full items-center justify-between"><Percent className="h-6 w-6"/>{checked && selected === true ? <CheckCircle2 className="h-6 w-6"/> : <Circle className="h-6 w-6 opacity-80"/>}</span>
+                  <span className="text-base font-bold">Aplicar redução</span><span className="text-xs opacity-90">Anexo {anexo}</span>
                 </button>
                 <button type="button" disabled={isProcessing} aria-pressed={checked && selected === false}
-                  onClick={() => setDecision(item,false)} className={choiceClass(checked && selected === false)}>
-                  <span className="flex w-full items-center justify-between"><FileCheck className="h-4 w-4"/>{checked && selected === false ? <CheckCircle2 className="h-4 w-4 text-emerald-600"/> : <Circle className="h-4 w-4 text-slate-400"/>}</span>
-                  <span className="text-sm font-semibold">Não aplicar</span><span className="text-xs text-slate-500">Tratamento normal</span>
+                  onClick={() => setDecision(item,false)} className={fiscalChoice('neutral',checked && selected === false)}>
+                  <span className="flex w-full items-center justify-between"><FileCheck className="h-6 w-6"/>{checked && selected === false ? <CheckCircle2 className="h-6 w-6"/> : <Circle className="h-6 w-6 opacity-80"/>}</span>
+                  <span className="text-base font-bold">Não aplicar</span><span className="text-xs opacity-90">Tratamento normal</span>
                 </button>
                 {item.alternativa_anexo_i && <button type="button" disabled={isProcessing} aria-pressed={checked && selected === 'anexo_i'}
-                  onClick={() => setDecision(item,'anexo_i')} className={choiceClass(checked && selected === 'anexo_i') + ' col-span-2'}>
-                  <span className="flex w-full items-center justify-between"><Percent className="h-4 w-4"/>{checked && selected === 'anexo_i' ? <CheckCircle2 className="h-4 w-4 text-emerald-600"/> : <Circle className="h-4 w-4 text-slate-400"/>}</span>
-                  <span className="text-sm font-semibold">Aplicar Anexo I</span><span className="text-xs text-slate-500">Enquadramento alternativo disponível</span>
+                  onClick={() => setDecision(item,'anexo_i')} className={fiscalChoice('purple',checked && selected === 'anexo_i') + ' min-[420px]:col-span-2'}>
+                  <span className="flex w-full items-center justify-between"><Percent className="h-6 w-6"/>{checked && selected === 'anexo_i' ? <CheckCircle2 className="h-6 w-6"/> : <Circle className="h-6 w-6 opacity-80"/>}</span>
+                  <span className="text-base font-bold">Aplicar Anexo I</span><span className="text-xs opacity-90">Enquadramento alternativo disponível</span>
                 </button>}
               </div>
               {identicalCount > 1 && <Button type="button" size="sm" variant="outline" disabled={isProcessing || !checked}
@@ -165,18 +166,8 @@ export const ModalConfirmacaoConvenio5291: React.FC<Props> = ({
             </article>;
           })}
         </div>
-        <p className="text-xs text-slate-500">A decisão vale somente para este processamento.</p>
-        <div className="border-t border-slate-200 pt-3 space-y-3">
-          <p role="status" className="text-sm text-slate-600">{remaining ? remaining + (remaining === 1 ? ' item aguardando revisão' : ' itens aguardando revisão') : 'Todos os itens revisados'}</p>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">{totals.apply} aplicar Convênio · {totals.normal} tratamento normal (inclui sugestões ainda não confirmadas)</p>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={onClose} disabled={isProcessing}>Cancelar</Button>
-              <Button type="button" variant="primary" disabled={remaining > 0 || isProcessing} isLoading={isProcessing}
-                onClick={() => onConfirm(decisoes)} leftIcon={<ArrowRight className="h-4 w-4"/>}>Confirmar e continuar</Button>
-            </div>
-          </div>
-        </div>
+        <p className="text-xs text-slate-600">A decisão vale somente para este processamento.</p>
+
       </div>
     </Modal>
   );
