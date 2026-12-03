@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { Modal } from './ui/Modal';
+import { fiscalConfirm, fiscalWarning, fiscalBlue } from './ui/FiscalModalVisuals';
 import { Button } from './ui/Button';
 import { formatCurrency } from '../lib/formatters';
 import { mergeCteAttachedFiles } from '../lib/cteAttachment';
@@ -104,29 +105,46 @@ export const ModalPendenciaCteNfe: React.FC<ModalPendenciaCteNfeProps> = ({
       onClose={() => { if (!isProcessing) onClose(); }}
       title="Notas fiscais faltantes"
       subtitle="Anexe os XMLs necessários para calcular o frete."
-      maxWidth="4xl"
+      maxWidth="4xl" fiscalHeader={{icon:<Truck className="h-6 w-6"/>}} footer={<div className="border-t border-slate-200 pt-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button type="button" variant="outline" className="border-amber-700 text-amber-900 hover:bg-amber-50" disabled={isProcessing} onClick={() => setConfirmIgnore(prev => !prev)}>Continuar sem os fretes pendentes</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={isProcessing} onClick={onClose}>Cancelar</Button>
+              <Button type="button" variant="primary" className={fiscalConfirm} disabled={attachedFiles.length === 0 || isProcessing || confirmIgnore} isLoading={isProcessing}
+                leftIcon={<ArrowRight className="h-4 w-4"/>} onClick={() => onAttachFiles(attachedFiles)}>Anexar e continuar</Button>
+            </div>
+          </div>
+          {confirmIgnore && <div className="rounded-lg border border-amber-200 p-3 space-y-2">
+            <p className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4 text-amber-600"/> Continuar sem os fretes pendentes?</p>
+            <p className="text-xs text-slate-600">{pendencias.length === 1 ? 'O CT-e pendente ficará' : 'Os '+pendencias.length+' CT-es pendentes ficarão'} fora da apuração por falta das NF-es vinculadas.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={() => setConfirmIgnore(false)}>Voltar</Button>
+              <Button type="button" size="sm" className={fiscalWarning} disabled={isProcessing} onClick={() => {setConfirmIgnore(false);onIgnorePending();}}>Continuar sem os fretes</Button>
+            </div>
+          </div>}
+        </div>}
     >
       <div className="space-y-4 text-slate-800">
-        <div className="grid grid-cols-2 gap-2">
-          <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Fretes afetados</p><p className="text-2xl font-bold tabular-nums">{pendencias.length}</p></div>
-          <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Vínculos de NF-e faltantes</p><p className="text-2xl font-bold tabular-nums">{totalMissingNfes}</p></div>
+        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="text-sm font-semibold text-blue-900">Fretes afetados</p><p className="text-2xl font-bold tabular-nums">{pendencias.length}</p></div>
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-4"><p className="text-sm font-semibold text-amber-950">Vínculos de NF-e faltantes</p><p className="text-2xl font-bold tabular-nums">{totalMissingNfes}</p></div>
         </div>
-        <div className="max-h-[34dvh] overflow-y-auto space-y-3 pr-1">
+        <div className="space-y-4">
           {pendencias.map(cte => {
             const key = cte.cte_chave_acesso || cte.cte_numero;
             const open = Boolean(expanded[key]);
-            return <article key={key} className="rounded-xl border border-slate-200 p-4 space-y-3">
+            return <article key={key} className="rounded-xl border border-slate-300 bg-white p-4 sm:p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-start gap-2 min-w-0"><Truck className="mt-0.5 h-5 w-5 shrink-0 text-slate-500"/>
-                  <div className="min-w-0"><p className="font-semibold text-slate-900">CT-e {cte.cte_numero}</p><p className="text-xs text-slate-500 break-words">{cte.nome_emitente || 'Transportadora'}</p></div>
+                  <div className="min-w-0"><p className="text-lg font-bold text-blue-900">CT-e {cte.cte_numero}</p><p className="text-xs text-slate-600 break-words">{cte.nome_emitente || 'Transportadora'}</p></div>
                 </div>
-                <div className="text-right"><p className="text-xs text-slate-500">Valor do frete</p><p className="font-bold tabular-nums">{formatCurrency(cte.valor_total)}</p></div>
+                <div className="text-right"><p className="text-xs text-slate-600">Valor do frete</p><p className="font-bold tabular-nums">{formatCurrency(cte.valor_total)}</p></div>
               </div>
               <div className="border-t border-slate-100 pt-3 space-y-2">
-                <p className="text-xs text-slate-500">{cte.nfes_faltantes.length === 1 ? 'Nota fiscal necessária' : 'Notas fiscais necessárias'}</p>
-                {cte.nfes_faltantes.map(nfe => <div key={nfe.chave_acesso} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-2">
+                <p className="text-xs text-slate-600">{cte.nfes_faltantes.length === 1 ? 'Nota fiscal necessária' : 'Notas fiscais necessárias'}</p>
+                {cte.nfes_faltantes.map(nfe => <div key={nfe.chave_acesso} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
                   <div className="flex items-center gap-2"><FileWarning className="h-4 w-4 text-amber-600 shrink-0"/><div><p className="text-sm font-semibold">NF-e {nfe.numero_nota || '—'}</p><p className="text-xs text-amber-800">XML não localizado</p></div></div>
-                  <Button type="button" size="sm" variant="outline" onClick={() => void handleCopyChave(nfe.chave_acesso)} leftIcon={copiedKey === nfe.chave_acesso ? <Check className="h-4 w-4 text-emerald-600"/> : <Copy className="h-4 w-4"/>}>{copiedKey === nfe.chave_acesso ? 'Copiada' : 'Copiar chave'}</Button>
+                  <Button type="button" size="sm" variant="primary" className={fiscalBlue} onClick={() => void handleCopyChave(nfe.chave_acesso)} leftIcon={copiedKey === nfe.chave_acesso ? <Check className="h-4 w-4 text-emerald-600"/> : <Copy className="h-4 w-4"/>}>{copiedKey === nfe.chave_acesso ? 'Copiada' : 'Copiar chave'}</Button>
                 </div>)}
               </div>
               <button type="button" aria-expanded={open} onClick={() => setExpanded(prev => ({...prev,[key]:!open}))} className="inline-flex items-center gap-1 rounded text-xs font-medium text-slate-600 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-600"><ChevronDown className={'h-4 w-4 transition-transform '+(open?'rotate-180':'')}/> Detalhes dos documentos</button>
@@ -140,7 +158,7 @@ export const ModalPendenciaCteNfe: React.FC<ModalPendenciaCteNfeProps> = ({
 
         {/* Upload Complementar */}
         <div className="space-y-2.5">
-          <p className="text-sm font-medium">Anexar documentos</p>
+          <p className="text-base font-semibold">Anexar documentos</p>
           <input
             id="cte-missing-nfe-input"
             type="file"
@@ -178,13 +196,13 @@ export const ModalPendenciaCteNfe: React.FC<ModalPendenciaCteNfeProps> = ({
             className={`border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer ${
               dragOver
                 ? 'border-blue-500 bg-blue-50/70'
-                : 'border-slate-300 bg-slate-50/40 hover:border-blue-400 hover:bg-blue-50/40'
+                : 'border-blue-500 bg-blue-50 hover:border-blue-700 hover:bg-blue-100'
             }`}
           >
             <div className="flex flex-col items-center gap-1">
-              <Upload className="w-7 h-7 text-slate-600 mb-1" />
-              <p className="text-sm font-semibold text-slate-800">Selecionar XML ou ZIP</p>
-              <p className="text-xs text-slate-500">Ou arraste os arquivos para esta área · Até 20 MB por arquivo</p>
+              <Upload className="w-9 h-9 text-blue-700 mb-1" />
+              <p className="text-lg font-bold text-blue-900">Selecionar XML ou ZIP</p>
+              <p className="text-xs text-slate-600">Ou arraste os arquivos para esta área · Até 20 MB por arquivo</p>
             </div>
           </div>
 
@@ -237,25 +255,8 @@ export const ModalPendenciaCteNfe: React.FC<ModalPendenciaCteNfeProps> = ({
           )}
         </div>
 
-        <p className="text-xs text-slate-500">Notas de outra competência serão utilizadas somente para cálculo e rateio do frete.</p>
-        <div className="border-t border-slate-200 pt-3 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button type="button" variant="ghost" disabled={isProcessing} onClick={() => setConfirmIgnore(prev => !prev)}>Continuar sem os fretes pendentes</Button>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={isProcessing} onClick={onClose}>Cancelar</Button>
-              <Button type="button" variant="primary" disabled={attachedFiles.length === 0 || isProcessing || confirmIgnore} isLoading={isProcessing}
-                leftIcon={<ArrowRight className="h-4 w-4"/>} onClick={() => onAttachFiles(attachedFiles)}>Anexar e continuar</Button>
-            </div>
-          </div>
-          {confirmIgnore && <div className="rounded-lg border border-amber-200 p-3 space-y-2">
-            <p className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4 text-amber-600"/> Continuar sem os fretes pendentes?</p>
-            <p className="text-xs text-slate-600">{pendencias.length === 1 ? 'O CT-e pendente ficará' : 'Os '+pendencias.length+' CT-es pendentes ficarão'} fora da apuração por falta das NF-es vinculadas.</p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={() => setConfirmIgnore(false)}>Voltar</Button>
-              <Button type="button" size="sm" disabled={isProcessing} onClick={() => {setConfirmIgnore(false);onIgnorePending();}}>Continuar sem os fretes</Button>
-            </div>
-          </div>}
-        </div>
+        <p className="text-xs text-slate-600">Notas de outra competência serão utilizadas somente para cálculo e rateio do frete.</p>
+
       </div>
     </Modal>
   );

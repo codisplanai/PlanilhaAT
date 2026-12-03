@@ -11,6 +11,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { Modal } from './ui/Modal';
+import { fiscalChoice, fiscalConfirm, FiscalProgress, FiscalMetric } from './ui/FiscalModalVisuals';
 import { DanfeButton } from './DanfeButton';
 import { Button } from './ui/Button';
 import { formatCurrency } from '../lib/formatters';
@@ -125,30 +126,32 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
       typeof stDecisions[key + ':st'] === 'boolean')
   ).length;
   const restantes = linhas.length - totalRevisados;
-  const choiceClass = (selected: boolean) =>
-    'flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ' +
-    (selected ? 'border-emerald-600 bg-emerald-50/50 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50');
   const cfopLabel = (cfop: string) => ['2910','6910'].includes(cfop) ? 'Bonificação' :
     ['2911','6911'].includes(cfop) ? 'Amostra grátis' : ['2949','6949'].includes(cfop) ? 'Outras saídas' : 'Mercadoria';
 
   return (
     <Modal isOpen={isOpen} onClose={() => { if (!isProcessing) onClose(); }}
-      title={textos.titulo} subtitle={textos.subtitulo} maxWidth="4xl">
+      title={textos.titulo} subtitle={textos.subtitulo} maxWidth="4xl" fiscalHeader={{icon:<Package className="h-6 w-6"/>,progress:<FiscalProgress done={totalRevisados} total={linhas.length}/>}} footer={<div className="border-t border-slate-200 pt-3 space-y-3">
+          <p role="status" className="text-sm text-slate-600">{restantes ? restantes + (restantes === 1 ? ' item aguardando revisão' : ' itens aguardando revisão') : 'Todos os itens revisados'}{faltamRevisoes ? ' — confirme o enquadramento fiscal.' : ''}</p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-slate-600">{totalParaRevenda} {textos.resumoTrue} · {totalNaoRevenda} {textos.resumoFalse}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={isProcessing} onClick={onClose}>Cancelar</Button>
+              <Button type="button" variant="primary" className={fiscalConfirm} disabled={restantes > 0 || faltamRevisoes || memoryInvalid || isProcessing} isLoading={isProcessing}
+                onClick={() => onConfirm({...decisoes,...stDecisions},memorias)} leftIcon={<ArrowRight className="w-4 h-4"/>}>Confirmar e continuar</Button>
+            </div>
+          </div>
+        </div>}>
       <div className="space-y-4 text-slate-800">
         {copyError && <p role="status" className="text-xs text-amber-800">{copyError}</p>}
         <div className="space-y-2">
-          <div className="flex flex-wrap justify-between gap-2 text-sm">
-            <span className="font-medium">Revisão dos itens</span>
-            <span aria-live="polite" className="text-slate-500">{totalRevisados} de {linhas.length} concluídos</span>
-          </div>
-          <progress aria-label="Progresso da revisão" className="block h-1.5 w-full accent-emerald-600" value={totalRevisados} max={linhas.length || 1}/>
           {linhas.length > 1 && <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-xs text-slate-500 mr-auto">Aplicar a todos</span>
+            <span className="text-xs text-slate-600 mr-auto">Aplicar a todos</span>
             <Button size="sm" type="button" variant="outline" disabled={isProcessing} onClick={() => handleSetAll(true)}>{textos.opcaoTrue}</Button>
             <Button size="sm" type="button" variant="outline" disabled={isProcessing} onClick={() => handleSetAll(false)}>{textos.opcaoFalse}</Button>
           </div>}
         </div>
-        <div className="max-h-[48dvh] sm:max-h-[52dvh] overflow-y-auto space-y-3 pr-1">
+        <div className="space-y-4">
           {linhas.map(({nota,item,key}) => {
             const isRevenda = decisoes[key] === true;
             const isConsumo = decisoes[key] === false;
@@ -156,43 +159,41 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
             const needsSt = !industria && isRevenda && item?.classificacao === 'revisar';
             const st = stDecisions[key + ':st'];
             const detailOpen = Boolean(expandedDetails[key]);
-            return <article key={key} className="rounded-xl border border-slate-200 p-4 space-y-3">
+            return <article key={key} className="rounded-xl border border-slate-300 bg-white p-4 sm:p-5 space-y-4 shadow-sm">
               <div className="flex flex-wrap justify-between gap-3">
                 <div className="flex-1 min-w-[160px] space-y-1">
-                  <p className="text-xs text-slate-500">NF-e {nota.numero_nota}{cfops.length === 1 ? ' · ' + cfopLabel(String(cfops[0])) : ''}{item ? ' · Item ' + item.numero : ''}</p>
-                  <p className="text-sm sm:text-base font-semibold text-slate-900 break-words">{item?.descricao || ('NF-e ' + nota.numero_nota)}</p>
+                  <p className="text-sm font-semibold text-blue-800">NF-e {nota.numero_nota}{cfops.length === 1 ? ' · ' + cfopLabel(String(cfops[0])) : ''}{item ? ' · Item ' + item.numero : ''}</p>
+                  <p className="text-lg sm:text-xl font-bold text-slate-900 break-words">{item?.descricao || ('NF-e ' + nota.numero_nota)}</p>
                   <p className="text-xs text-slate-600">{nota.nome_emitente || 'Fornecedor'}</p>
-                  <p className="text-xs text-slate-500">{item ? 'NCM ' + item.ncm + ' · ' : ''}CFOP {cfops.join(', ')}</p>
+                  <div className="flex flex-wrap gap-2">{item && <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-800">NCM {item.ncm}</span>}<span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-800">CFOP {cfops.join(', ')}</span></div>
                 </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-xs text-slate-500">{item ? 'Valor do item' : 'Valor da nota'}</p>
-                  <p className="font-bold text-slate-900 tabular-nums">{formatCurrency(item?.valor ?? nota.valor_total)}</p>
-                </div>
+                <FiscalMetric label={item ? "Valor do item" : "Valor da nota"}>{formatCurrency(item?.valor ?? nota.valor_total)}</FiscalMetric>
               </div>
               <div className="border-t border-slate-100 pt-3 space-y-2">
-                <p className="text-sm font-medium">Qual a destinação da mercadoria?</p>
-                <div role="group" aria-label="Destinação da mercadoria" className="grid grid-cols-2 gap-2">
-                  <button type="button" aria-pressed={isRevenda} disabled={isProcessing} onClick={() => handleToggle(key,true)} className={choiceClass(isRevenda)}>
+                <p className="text-base font-semibold">Qual a destinação da mercadoria?</p>
+                <div role="group" aria-label="Destinação da mercadoria" className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+                  <button type="button" aria-pressed={isRevenda} disabled={isProcessing} onClick={() => handleToggle(key,true)} className={fiscalChoice(industria?'neutral':'blue',isRevenda)}>
                     <span className="flex w-full items-center justify-between">
-                      {industria ? <Package className="h-4 w-4"/> : <ShoppingCart className="h-4 w-4"/>}
-                      {isRevenda ? <CheckCircle2 className="h-4 w-4 text-emerald-600"/> : <Circle className="h-4 w-4 text-slate-400"/>}
+                      {industria ? <Package className="h-6 w-6"/> : <ShoppingCart className="h-6 w-6"/>}
+                      {isRevenda ? <CheckCircle2 className="h-6 w-6"/> : <Circle className="h-6 w-6 opacity-80"/>}
                     </span>
-                    <span className="text-sm font-semibold">{textos.opcaoTrue}</span>
-                    <span className="text-xs text-slate-500">{industria ? 'Fora da apuração' : 'Parcial ou Tributária'}</span>
+                    <span className="text-base font-bold">{textos.opcaoTrue}</span>
+                    <span className="text-xs opacity-90">{industria ? 'Fora da apuração' : 'Parcial ou Tributária'}</span>
                   </button>
-                  <button type="button" aria-pressed={isConsumo} disabled={isProcessing} onClick={() => handleToggle(key,false)} className={choiceClass(isConsumo)}>
-                    <span className="flex w-full items-center justify-between"><Building2 className="h-4 w-4"/>{isConsumo ? <CheckCircle2 className="h-4 w-4 text-emerald-600"/> : <Circle className="h-4 w-4 text-slate-400"/>}</span>
-                    <span className="text-sm font-semibold">{textos.opcaoFalse}</span><span className="text-xs text-slate-500">DIFAL</span>
+                  <button type="button" aria-pressed={isConsumo} disabled={isProcessing} onClick={() => handleToggle(key,false)} className={fiscalChoice('amber',isConsumo)}>
+                    <span className="flex w-full items-center justify-between"><Building2 className="h-6 w-6"/>{isConsumo ? <CheckCircle2 className="h-6 w-6"/> : <Circle className="h-6 w-6 opacity-80"/>}</span>
+                    <span className="text-base font-bold">{textos.opcaoFalse}</span><span className="text-xs opacity-90">DIFAL</span>
                   </button>
                 </div>
               </div>
               {needsSt && <div className="rounded-lg bg-slate-50 p-3 space-y-2">
-                <p className="text-sm font-medium">Confirme o enquadramento fiscal</p>
-                <div role="group" aria-label="Enquadramento fiscal" className="grid grid-cols-2 gap-2">
+                <p className="text-base font-semibold">Confirme o enquadramento fiscal</p>
+                <div role="group" aria-label="Enquadramento fiscal" className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                   {[false,true].map(value => <button key={String(value)} type="button" aria-pressed={st === value} disabled={isProcessing}
                     onClick={() => setStDecisions(prev => ({...prev,[key + ':st']:value}))}
-                    className={'rounded-lg border px-2 py-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-blue-600 ' + (st === value ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700')}>
-                    {value ? 'Tributária' : 'Parcial'}
+                    className={fiscalChoice(value?'purple':'green',st === value)}>
+                    <span className="flex w-full justify-between items-center"><span className="text-xs font-medium opacity-90">{value?'Antecipação':'Antecipação'}</span>{st===value?<CheckCircle2 className="h-5 w-5"/>:<Circle className="h-5 w-5"/>}</span>
+                    <span className="font-bold text-base">{value ? 'Tributária' : 'Parcial'}</span>
                   </button>)}
                 </div>
                 <p className="text-xs text-slate-600">{item?.motivo}</p>
@@ -239,17 +240,7 @@ export const ModalConfirmacaoBonificacao: React.FC<ModalConfirmacaoBonificacaoPr
           })}
         </div>
         {memoryInvalid && <p role="status" className="text-xs text-amber-800">Informe justificativa fiscal e vigência válida para salvar a memória.</p>}
-        <div className="border-t border-slate-200 pt-3 space-y-3">
-          <p role="status" className="text-sm text-slate-600">{restantes ? restantes + (restantes === 1 ? ' item aguardando revisão' : ' itens aguardando revisão') : 'Todos os itens revisados'}{faltamRevisoes ? ' — confirme o enquadramento fiscal.' : ''}</p>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">{totalParaRevenda} {textos.resumoTrue} · {totalNaoRevenda} {textos.resumoFalse}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={isProcessing} onClick={onClose}>Cancelar</Button>
-              <Button type="button" variant="primary" disabled={restantes > 0 || faltamRevisoes || memoryInvalid || isProcessing} isLoading={isProcessing}
-                onClick={() => onConfirm({...decisoes,...stDecisions},memorias)} leftIcon={<ArrowRight className="w-4 h-4"/>}>Confirmar e continuar</Button>
-            </div>
-          </div>
-        </div>
+
       </div>
     </Modal>
   );
