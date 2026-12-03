@@ -649,7 +649,13 @@ function fillWorksheetDoc(params: {
   rows.forEach((source, index) => {
     const rowIndex = startRow + index;
     const row = ensureRow(doc, sheetData, rowIndex);
-    const sourceRecord = source as unknown as Record<string, unknown>;
+    const sourceRecord = { ...source } as unknown as Record<string, unknown>;
+    if (columnsMapping.mva && columnsMapping.reducao && columnsMapping.red) {
+      const reduction = source.reducao;
+      const applied = typeof reduction === 'number' && Number.isFinite(reduction) && reduction > 0;
+      sourceRecord.reducao = applied ? reduction : null;
+      sourceRecord.red = applied ? 'S' : 'N';
+    }
     const writtenColumns = new Set<string>();
     for (const [field, rawColumn] of Object.entries(columnsMapping)) {
       const column = rawColumn.toUpperCase();
@@ -896,6 +902,19 @@ export async function fillTemplateLocally(
   const sharedStrings = getSharedStrings(entries);
   const formatDate = createBrazilianDateFormatter(entries);
   const mainDoc = parseXml(originalSheetBytes, selected.path);
+  // Some registered layouts omit RED. from the mapping. Only infer it from an
+  // actual matching header, never overwrite an occupied or unrelated column.
+  if ((template.tipo === 'antecipacao_tributaria' || template.tipo === 'antecipacao_tributaria_antecipado')
+      && columnsMapping.reducao && !columnsMapping.red) {
+    const used = new Set(Object.values(columnsMapping).map(c=>c.toUpperCase()));
+    const headers = Array.from(mainDoc.getElementsByTagNameNS(XML_NS,'c')).filter(cell => {
+      const ref = cell.getAttribute('r') ?? '';
+      const match = /^([A-Z]+)(\d+)$/.exec(ref);
+      return match && Number(match[2]) === startRow - 1 && !used.has(match[1])
+        && /^RED\.?$/i.test(getCellValue(cell,sharedStrings).trim());
+    });
+    if (headers.length === 1) columnsMapping.red = headers[0].getAttribute('r')!.replace(/\d+$/,'');
+  }
   // RP-158: E (valor contábil sem IPI), F (IPI); H é fórmula protegida.
   // Manter v_total bruto nos registros e adaptar somente a entrada desse layout.
   const rp158 = (template.tipo === 'difal' || template.tipo === 'difal_antecipado')
