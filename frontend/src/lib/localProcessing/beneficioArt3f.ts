@@ -56,3 +56,30 @@ export function avaliarArt3F(h: HabilitacaoArt3F, i: Art3FInput): DecisaoArt3F {
   }
   return {status:'aplicar', motivo: ART3F_ORIGIN, aliquota: ART3F_RATE};
 }
+
+
+export function avaliarItemArt3F(h: HabilitacaoArt3F, i: {
+  dataOperacao: string; ufDestino: string; interestadual: boolean; destino: string;
+  ncm: string; descricao: string; descricaoConfiavel: boolean; origemXml: boolean;
+  cst?: string; valorSt?: number; anexo: ReadonlyArray<{ ncm: string }>; regimeNormal: boolean;
+}): DecisaoArt3F {
+  if (!h.ativo || !['antecipacao_parcial','antecipacao_parcial_antecipado'].includes(i.destino)
+      || !i.interestadual || i.ufDestino !== 'BA' || !i.regimeNormal) return normal('fora_do_escopo');
+  if (!['2204','2205','2206','2207','2208'].includes(i.ncm.slice(0,4))) return normal('ncm_fora_do_escopo');
+  const texto = i.descricaoConfiavel && i.origemXml
+    ? i.descricao.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim()
+    : '';
+  const palavras = new Set(texto.split(' '));
+  const tem = (tokens: string[]) => tokens.some(t => palavras.has(t));
+  let bebida: boolean | null = null;
+  if (tem(['COMBUSTIVEL','DESINFETANTE','HIGIENIZADOR','SANITIZANTE']) || texto.includes('SEM ALCOOL')) bebida = false;
+  else if (!i.ncm.startsWith('2207') && tem(['VINHO','VINHOS','ESPUMANTE','CHAMPAGNE','VERMUTE','SIDRA',
+    'HIDROMEL','COQUETEL','COQ','WHISKY','WHISKEY','VODKA','GIN','CACHACA','AGUARDENTE','RUM',
+    'TEQUILA','LICOR','CONHAQUE','BRANDY','SAQUE'])) bebida = true;
+  if (tem(['ICE','REFRESCANTE']) || texto.includes('BX CA') || texto.includes('BAIXO TEOR')) bebida = null;
+  const entradas = i.anexo.filter(e => e.ncm);
+  const stIncerto = !entradas.length || !i.origemXml || !['00','20'].includes(i.cst ?? '')
+    || (i.valorSt ?? 0) > 0 || entradas.some(e => i.ncm.startsWith(e.ncm));
+  return avaliarArt3F(h, {...i, bebidaAlcoolica: bebida, sujeitaSt: stIncerto ? null : false,
+    revenda: true, legislacaoValidada: i.dataOperacao.startsWith('2026-')});
+}
