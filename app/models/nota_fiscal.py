@@ -30,7 +30,7 @@ class NotaFiscalProcessada(Base):
     base_calculo = Column(Numeric(15, 2), nullable=False)
     ipi_despesas = Column(Numeric(15, 2), default=0.00, nullable=False)
     a_ori = Column(Numeric(6, 4), nullable=False)           # Extraído diretamente do XML (pICMS)
-    a_dst_resolvida = Column(Numeric(6, 4), nullable=False) # Resolvido via motor de regras
+    a_dst_resolvida = Column(Numeric(10, 8), nullable=False) # Resolvido via motor de regras
     debito = Column(Numeric(15, 2), nullable=False)
     credito = Column(Numeric(15, 2), nullable=False)
     valor_devido = Column(Numeric(15, 2), nullable=False)
