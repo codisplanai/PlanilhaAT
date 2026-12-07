@@ -64,3 +64,46 @@ def avaliar_art_3f(
         if refrescante_menos_8 is None:
             return DecisaoArt3F("revisar", "teor_alcoolico_ou_tipo_incerto")
     return DecisaoArt3F("aplicar", ORIGEM, CARGA_EFETIVA)
+
+
+# O Anexo I fornecido pelo sistema está versionado para 2026. Não extrapolar
+# esse catálogo para competências históricas/futuras sem validação fiscal.
+def avaliar_item_art_3f(config, *, data_operacao, uf_destino, interestadual,
+                        destino, ncm, descricao, descricao_confiavel,
+                        origem_xml, cst, valor_st, anexo, regime_normal):
+    from app.services.rules_engine.descricao_matcher import normalizar
+    h = HabilitacaoArt3F(
+        ativo=config.get("ativo") is True, confirmado=config.get("confirmado") is True,
+        vigencia_inicio=date.fromisoformat(config["vigencia_inicio"]) if config.get("vigencia_inicio") else None,
+        vigencia_fim=date.fromisoformat(config["vigencia_fim"]) if config.get("vigencia_fim") else None,
+    )
+    if not h.ativo or destino not in PARCIAIS or not interestadual or uf_destino != "BA" or not regime_normal:
+        return DecisaoArt3F("normal", "fora_do_escopo")
+    if ncm[:4] not in {"2204", "2205", "2206", "2207", "2208"}:
+        return DecisaoArt3F("normal", "ncm_fora_do_escopo")
+    texto = normalizar(descricao) if descricao_confiavel and origem_xml else ""
+    palavras = set(texto.split())
+    if palavras & {"COMBUSTIVEL", "DESINFETANTE", "HIGIENIZADOR", "SANITIZANTE"} or "SEM ALCOOL" in texto:
+        bebida = False
+    elif ncm.startswith("2207"):
+        bebida = None
+    elif palavras & {"VINHO", "VINHOS", "ESPUMANTE", "CHAMPAGNE", "VERMUTE", "SIDRA",
+                      "HIDROMEL", "COQUETEL", "COQ", "WHISKY", "WHISKEY", "VODKA",
+                      "GIN", "CACHACA", "AGUARDENTE", "RUM", "TEQUILA", "LICOR",
+                      "CONHAQUE", "BRANDY", "SAQUE"}:
+        bebida = True
+    else:
+        bebida = None
+    if palavras & {"ICE", "REFRESCANTE"} or "BX CA" in texto or "BAIXO TEOR" in texto:
+        bebida = None
+    # NCM do Anexo I é uma evidência conservadora; coincidência por prefixo
+    # requer revisão, não equivale automaticamente a ST por descrição.
+    entradas = [e for e in anexo if e.get("ncm")]
+    st_incerto = (not entradas or not origem_xml or cst not in {"00", "20"}
+                  or valor_st > 0 or any(ncm.startswith(str(e["ncm"])) for e in entradas))
+    return avaliar_art_3f(
+        h, data_operacao=data_operacao, uf_destino=uf_destino, interestadual=interestadual,
+        destino=destino, ncm=ncm, bebida_alcoolica=bebida,
+        sujeita_st=None if st_incerto else False, regime_normal=regime_normal,
+        revenda=True, legislacao_validada=data_operacao.year == 2026,
+    )
