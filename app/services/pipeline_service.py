@@ -19,6 +19,10 @@ from app.services.extraction.data_entrada_matcher import (
     DataEntradaMatcher,
 )
 from app.services.rules_engine.aliquota_resolver import AliquotaResolver, ResolucaoAliquota
+from app.services.rules_engine.beneficio_art3f import (
+    avaliar_item_art_3f, ORIGEM as ART3F_ORIGEM, ICMS_EFETIVO as ART3F_ICMS,
+    FCP_EFETIVO as ART3F_FCP, CARGA_EFETIVA as ART3F_CARGA,
+)
 from app.services.rules_engine.cfop_resolver import CfopResolver, ResolucaoCfop
 from app.services.rules_engine.interstate_rate_resolver import InterstateRateResolver
 from app.services.rules_engine.mva_resolver import MvaResolver
@@ -976,8 +980,40 @@ class ProcessingPipelineService:
             if getattr(empresa, "id", None) is not None
             else getattr(empresa, "termo_acordo", None) is not None
         )
+        beneficio = getattr(empresa, "beneficio_art3f", None) or {}
+        art3f_aplicado = False
+        if beneficio.get("ativo") and destino_item in DESTINOS_PARCIAL:
+            if nf_data.data_emissao is None:
+                raise RuleResolutionException(f"NF-e {nf_data.numero_nota}: data de emissão ausente para revisão do Art. 3º-F.")
+            decisao = avaliar_item_art_3f(
+                beneficio, data_operacao=nf_data.data_emissao.date(), uf_destino=uf_empresa_dest,
+                interestadual=is_operacao_interestadual, destino=destino_item, ncm=item.ncm,
+                descricao=item.descricao, descricao_confiavel=item.descricao_confiavel,
+                origem_xml=nf_data.origem_extracao == "xml", cst=item.cst_xml,
+                valor_st=item.v_icms_st, anexo=MvaResolver.get_anexo_entries(),
+                regime_normal=not empresa.optante_simples_nacional,
+            )
+            if decisao.status == "revisar":
+                raise RuleResolutionException(
+                    f"NF-e {nf_data.numero_nota}, item {item.item_numero}, NCM {item.ncm}: "
+                    f"revisão fiscal do Art. 3º-F necessária ({decisao.motivo})."
+                )
+            art3f_aplicado = decisao.status == "aplicar"
+            if art3f_aplicado:
+                # Não inventar crédito nem aplicar acordo de A.ORI fixa em conflito.
+                fixa = getattr(empresa, "a_ori_fixa_parcial", None)
+                if (item.a_ori not in {Decimal("0.04"), Decimal("0.07"), Decimal("0.12")}
+                    or abs(item.base_calculo * item.a_ori - item.v_icms) > Decimal("0.01")
+                    or abs(item.base_calculo - (item.v_total - item.ipi_despesas)) > Decimal("0.01")
+                    or (fixa is not None and fixa != item.a_ori)):
+                    raise RuleResolutionException(
+                        f"NF-e {nf_data.numero_nota}, item {item.item_numero}: "
+                        "revisar crédito de origem ou base de cálculo do Art. 3º-F."
+                    )
         try:
-            resolucao = self.resolver.resolve_a_dst(
+            resolucao = ResolucaoAliquota(
+                ART3F_ICMS, ART3F_ORIGEM, "Art. 3º-F: redução 41,176%; ICMS e FCP reduzidos"
+            ) if art3f_aplicado else self.resolver.resolve_a_dst(
                 perfil_regras_id=empresa.perfil_regras_id,
                 uf=empresa.uf,
                 ncm=item.ncm,
@@ -996,7 +1032,9 @@ class ProcessingPipelineService:
                 if is_tributaria
                 else None
             )
-            resolucao_fcp = self.resolver.resolve_fcp(
+            resolucao_fcp = ResolucaoAliquota(
+                ART3F_FCP, ART3F_ORIGEM, "FCP de 2% sobre base reduzida do Art. 3º-F"
+            ) if art3f_aplicado else self.resolver.resolve_fcp(
                 perfil_regras_id=empresa.perfil_regras_id,
                 uf=empresa.uf,
                 ncm=item.ncm,
@@ -1095,6 +1133,10 @@ class ProcessingPipelineService:
                     "sem pICMS destacado no item."
                 ),
             })
+
+        if art3f_aplicado:
+            a_ori = item.a_ori
+            a_dst = ART3F_CARGA
 
         if destino_item in DESTINOS_DIFAL and not a_ori_destacada:
             a_ori = Decimal("0.00")
