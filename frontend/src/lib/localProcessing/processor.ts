@@ -1,4 +1,5 @@
 import { bonusDecision, routeBonusRevenda } from './bonusRouting.ts';
+import { avaliarItemArt3F, ART3F_RATE, ART3F_ICMS_RATE, ART3F_FCP_RATE, ART3F_ORIGIN } from './beneficioArt3f.ts';
 import type { JsonObject } from '../../types/common';
 import type {
   LocalGeneratedArtifact,
@@ -235,7 +236,7 @@ export function groupKey(
   return [
     destination,
     roundRate(aOri, 4),
-    roundRate(aDst, 4),
+    roundRate(aDst, 8),
     roundRate(mva, 4),
     convenio5291Applied ? '1' : '0',
     reducao == null ? 'none' : roundRate(reducao, 5),
@@ -287,7 +288,30 @@ function resolveConvenioAndRatesForItem(params: {
     industrialDecisions, warnings, diagnostic,
   } = params;
   const { context } = request;
-  const rate = withNoteContext(note, () => resolveDestinationRate(context, item, destination));
+  const art3f = avaliarItemArt3F(context.empresa.beneficio_art3f ?? {}, {
+    dataOperacao: note.dataEmissao.slice(0, 10), ufDestino: context.empresa.uf,
+    interestadual: Boolean(note.ufEmitente && note.ufEmitente !== context.empresa.uf),
+    destino: destination, ncm: item.ncm, descricao: item.descricao,
+    descricaoConfiavel: item.descricaoConfiavel, origemXml: note.origemExtracao === 'xml',
+    cst: item.cstIcms, valorSt: item.vIcmsSt, anexo: context.mva_anexo,
+    regimeNormal: !context.empresa.optante_simples_nacional,
+  });
+  if (art3f.status === 'revisar') {
+    throw new Error(`NF-e ${note.numeroNota}, item ${item.itemNumero}, NCM ${item.ncm}: revisão fiscal do Art. 3º-F necessária (${art3f.motivo}).`);
+  }
+  const art3fAplicado = art3f.status === 'aplicar';
+  if (art3fAplicado) {
+    const fixa = context.empresa.a_ori_fixa_parcial;
+    if (![0.04, 0.07, 0.12].some(r => Math.abs(r - item.aOri) < 1e-10)
+      || Math.abs(item.baseCalculo * item.aOri - item.vIcms) > 0.01000001
+      || Math.abs(item.baseCalculo - (item.vTotal - item.ipiDespesas)) > 0.01000001
+      || (fixa != null && Math.abs(Number(fixa) - item.aOri) > 1e-10)) {
+      throw new Error(`NF-e ${note.numeroNota}, item ${item.itemNumero}: revisar crédito de origem ou base de cálculo do Art. 3º-F.`);
+    }
+  }
+  const rate: TaxRateResolution = art3fAplicado
+    ? { aliquota: ART3F_ICMS_RATE, origem: ART3F_ORIGIN, detalhe: 'Art. 3º-F: redução 41,176%; ICMS e FCP reduzidos' }
+    : withNoteContext(note, () => resolveDestinationRate(context, item, destination));
   // Nenhuma mudança de regra para DIFAL ou Tributária/ST.
   const possivelAgricola = PARTIAL_DESTINATIONS.has(destination)
     ? resolveAnexoIIApplication(
@@ -308,19 +332,25 @@ function resolveConvenioAndRatesForItem(params: {
   const tributariaReduction = TAX_SUBSTITUTION_DESTINATIONS.has(destination)
     ? withNoteContext(note, () => resolveTributariaReduction(context, item))
     : null;
-  const fcpResolution = withNoteContext(note, () => resolveFcp(context, item));
+  if (art3fAplicado && convenio?.applied) {
+    throw new Error(`NF-e ${note.numeroNota}, item ${item.itemNumero}: conflito entre Art. 3º-F e Convênio 52/91.`);
+  }
+  const fcpResolution: TaxRateResolution | null = art3fAplicado
+    ? { aliquota: ART3F_FCP_RATE, origem: ART3F_ORIGIN, detalhe: 'FCP de 2% sobre base reduzida do Art. 3º-F' }
+    : withNoteContext(note, () => resolveFcp(context, item));
   // Com o Convênio 52/91 aplicado, a A.DST da redução por produto não é usada.
   if (!convenio?.applied) pushReductionWarning(rate, note, item, warnings, diagnostic);
   pushReductionWarning(tributariaReduction, note, item, warnings, diagnostic);
   pushReductionWarning(fcpResolution, note, item, warnings, diagnostic, 'FCP');
   const itemReducao: number | null = tributariaReduction ? tributariaReduction.aliquota : null;
   const baseADst = convenio?.applied ? Number(convenio.aDst) : rate.aliquota;
-  const { fcpSeparado, effectiveADst } = computeFcpApplication(
+  const { fcpSeparado, effectiveADst: calculatedADst } = computeFcpApplication(
     destination,
     Boolean(context.empresa.optante_simples_nacional),
     baseADst,
     fcpResolution,
   );
+  const effectiveADst = art3fAplicado ? ART3F_RATE : calculatedADst;
   const originalAOri = item.aOri;
   const effectiveRate = convenio?.applied
     ? {
@@ -359,9 +389,9 @@ function resolveConvenioAndRatesForItem(params: {
   const resolvedAOri = isDifal
     ? (aOriHighlighted ? documentAOri : 0)
     : (convenio?.applied ? Number(convenio.aOri) : (aOriInfCompl ? infComplRate : referenceRate));
-  const originRate = resolveOriginRate(
-    context, destination, resolvedAOri, effectiveADst, effectiveRate.origem,
-  );
+  const originRate = art3fAplicado
+    ? { aOri: item.aOri, limited: false, fixed: false, limitWaived: false }
+    : resolveOriginRate(context, destination, resolvedAOri, effectiveADst, effectiveRate.origem);
   const aOri = isDifal ? (aOriHighlighted ? originRate.aOri : 0) : originRate.aOri;
   const aOriInferredSimples = !isDifal && reference.inferred && !originRate.fixed;
   if (aOriInferredSimples) {
@@ -1359,7 +1389,7 @@ export async function processFiscalLocally(
         Boolean(convenio?.applied),
         itemReducao,
         fcpSeparado,
-      ) + (mvaPolicySource.startsWith('manual: ') ? '|manual|' + JSON.stringify(mvaPolicySource) : '');
+      ) + (effectiveRate.origem === ART3F_ORIGIN ? '|art3f' : '') + (mvaPolicySource.startsWith('manual: ') ? '|manual|' + JSON.stringify(mvaPolicySource) : '');
       const group: Group = groups.get(key) ?? {
         destination,
         aOri,
