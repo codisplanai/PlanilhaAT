@@ -482,7 +482,7 @@ export const EmpresasPage: React.FC = () => {
                 <input type="checkbox" {...register('beneficio_confirmado')} />
                 Confirmo que a empresa possui habilitação fiscal específica para o Art. 3º-F.
               </label>
-              <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">Carga nominal de referência: 27% com redução de 41,176%; FCP incluso. Enquadramento e período sujeitos à validação fiscal.</p>
+              <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">Carga efetiva de referência: 15,88% (27% com redução de 41,176%); FCP incluso. Confirme a habilitação, as condições de faturamento e as vedações legais aplicáveis ao período. Validação automática inicial limitada a 2026.</p>
               <details className="rounded-lg border border-slate-200 p-3">
                 <summary className="cursor-pointer text-sm font-medium">Informações complementares (opcionais)</summary>
                 <div className="mt-3 space-y-3">
