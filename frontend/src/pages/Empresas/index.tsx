@@ -469,6 +469,38 @@ export const EmpresasPage: React.FC = () => {
 
           <details className="rounded-lg border border-slate-200 p-3">
             <summary className="cursor-pointer font-semibold text-sm text-slate-800">
+              Benefícios fiscais — bebidas alcoólicas
+            </summary>
+            <div className="mt-3 space-y-3">
+              <p className="text-sm font-semibold text-slate-800">Decreto BA 7.799/2000 — Art. 3º-F</p>
+              <p className="text-xs text-slate-600">Antecipação Parcial. Habilitação exclusiva desta empresa; não é herdada do perfil.</p>
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                <input type="checkbox" {...register('beneficio_ativo')} />
+                Ativar benefício fiscal
+              </label>
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" {...register('beneficio_confirmado')} />
+                Confirmo que a empresa possui habilitação fiscal específica para o Art. 3º-F.
+              </label>
+              <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">Carga nominal de referência: 27% com redução de 41,176%; FCP incluso. Enquadramento e período sujeitos à validação fiscal.</p>
+              <details className="rounded-lg border border-slate-200 p-3">
+                <summary className="cursor-pointer text-sm font-medium">Informações complementares (opcionais)</summary>
+                <div className="mt-3 space-y-3">
+                  <Input label="Credenciamento" maxLength={255} {...register('beneficio_credenciamento')} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Input label="Início da vigência" type="date" {...register('beneficio_inicio')} />
+                    <Input label="Fim da vigência" type="date" {...register('beneficio_fim')} />
+                  </div>
+                  <label className="block text-sm text-slate-700">Observações
+                    <textarea className="mt-1 w-full rounded-lg border border-slate-300 p-2" rows={2} maxLength={2000} {...register('beneficio_observacoes')} />
+                  </label>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          <details className="rounded-lg border border-slate-200 p-3">
+            <summary className="cursor-pointer font-semibold text-sm text-slate-800">
               Fornecedores de uso e consumo ({fornecedoresUsoConsumo.length})
             </summary>
             <p className="mt-2 text-xs text-slate-500">CNPJs exclusivos desta empresa. Direcionam para DIFAL os itens de NF-e interestadual que correspondem aos NCMs cadastrados (ou todos, se não houver filtro).</p>
