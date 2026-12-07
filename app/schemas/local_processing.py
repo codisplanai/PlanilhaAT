@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, validator
 
 from app.constants import TIPOS_PLANILHA
-from app.schemas.empresa import FornecedorUsoConsumo
+from app.schemas.empresa import BeneficioArt3FConfig, FornecedorUsoConsumo
 
 
 class LocalProcessedNoteIn(BaseModel):
@@ -89,6 +89,7 @@ class LocalEmpresaOut(BaseModel):
     atividade: str = "comercio"
     a_ori_fixa_parcial: Optional[float] = None
     termo_acordo: Optional[LocalTermoAcordoOut] = None
+    beneficio_art3f: BeneficioArt3FConfig = Field(default_factory=BeneficioArt3FConfig)
     fornecedores_uso_consumo: List[FornecedorUsoConsumo] = Field(default_factory=list)
 
 
