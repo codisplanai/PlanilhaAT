@@ -232,11 +232,12 @@ export function groupKey(
   convenio5291Applied: boolean,
   reducao: number | null = null,
   fcpSeparado: number | null = null,
+  precisionADst = 4,
 ): string {
   return [
     destination,
     roundRate(aOri, 4),
-    roundRate(aDst, 8),
+    roundRate(aDst, precisionADst),
     roundRate(mva, 4),
     convenio5291Applied ? '1' : '0',
     reducao == null ? 'none' : roundRate(reducao, 5),
@@ -1389,6 +1390,7 @@ export async function processFiscalLocally(
         Boolean(convenio?.applied),
         itemReducao,
         fcpSeparado,
+        effectiveRate.origem === ART3F_ORIGIN ? 8 : 4,
       ) + (effectiveRate.origem === ART3F_ORIGIN ? '|art3f' : '') + (mvaPolicySource.startsWith('manual: ') ? '|manual|' + JSON.stringify(mvaPolicySource) : '');
       const group: Group = groups.get(key) ?? {
         destination,
