@@ -58,6 +58,7 @@ export interface LocalProcessingContext {
     | 'atividade'
     | 'a_ori_fixa_parcial'
     | 'fornecedores_uso_consumo'
+    | 'beneficio_art3f'
   > & {
     termo_acordo?: {
       id: number;
