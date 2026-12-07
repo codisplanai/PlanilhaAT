@@ -20,6 +20,8 @@ class Empresa(Base):
     # alíquota do XML/SPED. Nula mantém a alíquota do documento fiscal.
     a_ori_fixa_parcial = Column(Numeric(6, 4), nullable=True)
     fornecedores_uso_consumo = Column(JSON, default=list, server_default=text("'[]'"), nullable=False)
+    # Habilitação específica por CNPJ; nunca herdada do perfil de regras.
+    beneficio_art3f = Column(JSON, default=dict, server_default=text("'{}'"), nullable=False)
     ativo = Column(Boolean, default=True, nullable=False)
     criado_em = Column(DateTime, default=utcnow_naive, nullable=False)
     atualizado_em = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive, nullable=False)
