@@ -150,6 +150,8 @@ jobs:
           tests/test_controle_imposto_pago_entrada.py
           tests/test_fcp_base_st_ipi.py
           tests/test_fcp_pipeline.py
+          tests/test_beneficio_art3f.py
+          tests/test_beneficio_art3f_config.py
           tests/test_cte_pipeline.py
           tests/test_camada8_excel_formulas.py
           tests/test_perfil_mva_config.py

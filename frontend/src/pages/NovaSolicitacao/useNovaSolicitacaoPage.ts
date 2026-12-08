@@ -13,6 +13,8 @@ import type {
   LocalProcessingPersistPayload,
   LocalProcessingResult,
   LocalTemplateDescriptor,
+  Art3FDecision,
+  Art3FPending,
   MvaDecision,
   MvaPending,
   UsoConsumoPending,
@@ -166,6 +168,9 @@ export function useNovaSolicitacaoPage() {
   const [showModalUsoConsumo, setShowModalUsoConsumo] = useState(false);
   const [pendenciasMva, setPendenciasMva] = useState<MvaPending[]>([]);
   const [showModalMva, setShowModalMva] = useState(false);
+  const [pendenciasArt3F, setPendenciasArt3F] = useState<Art3FPending[]>([]);
+  const [showModalArt3F, setShowModalArt3F] = useState(false);
+  const art3fDecisionsRef = useRef<Record<string, Art3FDecision>>({});
   const [resultadoSolicitacao, setResultadoSolicitacao] = useState<Solicitacao | null>(null);
   const [localArtifactTypes, setLocalArtifactTypes] = useState<TipoPlanilha[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -250,6 +255,8 @@ export function useNovaSolicitacaoPage() {
         usoConsumoDecisions: usoConsumoDecisionsRef.current,
         convenio5291Decisions: convenio5291Decisions ?? convenioDecisionsRef.current,
         reviewPendingMva: true,
+        reviewPendingArt3F: true,
+        art3fDecisions: art3fDecisionsRef.current,
         mvaDecisions: mvaDecisionsRef.current,
         ignoreMissingCteNotes,
         diagnostic: diagnostic ?? undefined,
@@ -302,6 +309,11 @@ export function useNovaSolicitacaoPage() {
       return 'pending_other';
     }
 
+    if (localResult.preAnalysis.requer_decisao && localResult.preAnalysis.itens_art3f?.length) {
+      setPendenciasArt3F(localResult.preAnalysis.itens_art3f);
+      setShowModalArt3F(true);
+      return 'pending_other';
+    }
     if (localResult.preAnalysis.requer_decisao && localResult.preAnalysis.itens_mva?.length) {
       setPendenciasMva(localResult.preAnalysis.itens_mva);
       setShowModalMva(true);
@@ -358,6 +370,9 @@ export function useNovaSolicitacaoPage() {
     setShowModalMva(false);
     setPendenciasMva([]);
     mvaDecisionsRef.current = {};
+    art3fDecisionsRef.current = {};
+    setShowModalArt3F(false);
+    setPendenciasArt3F([]);
     usoConsumoDecisionsRef.current = {};
     setShowModalUsoConsumo(false);
     setPendenciasUsoConsumo([]);
@@ -480,6 +495,9 @@ export function useNovaSolicitacaoPage() {
       bonusDecisionsRef.current = undefined;
       convenioDecisionsRef.current = undefined;
       mvaDecisionsRef.current = {};
+    art3fDecisionsRef.current = {};
+    setShowModalArt3F(false);
+    setPendenciasArt3F([]);
     usoConsumoDecisionsRef.current = {};
     setShowModalUsoConsumo(false);
     setPendenciasUsoConsumo([]);
@@ -623,6 +641,21 @@ export function useNovaSolicitacaoPage() {
     usoConsumoDecisionsRef.current = {};
   });
 
+  const confirmarArt3FEProcessar = async (decisoes: Record<string, Art3FDecision>) => {
+    if (!solicitacaoIdAtiva) return;
+    const diagnostic = activeDiagnosticRef.current;
+    await runGuardedProcessing(diagnostic, 'O processamento não pôde ser retomado após a revisão do benefício de bebidas.', async () => {
+      art3fDecisionsRef.current = {...art3fDecisionsRef.current, ...decisoes};
+      setShowModalArt3F(false);
+      await executeLocalProcessing(solicitacaoIdAtiva, bonusDecisionsRef.current, convenioDecisionsRef.current, diagnostic);
+    });
+  };
+  const cancelarModalArt3F = () => cancelDecisionModal('Processamento cancelado durante a revisão do Art. 3º-F.', () => {
+    art3fDecisionsRef.current = {};
+    setPendenciasArt3F([]);
+    setShowModalArt3F(false);
+  });
+
   const confirmarMvasEProcessar = async (decisoes: Record<string,MvaDecision>, memory?: {escopo:'empresa'|'perfil';regras:MvaMemoryInput[]}) => {
     if (!solicitacaoIdAtiva) return;
     const diagnostic = activeDiagnosticRef.current;
@@ -642,6 +675,9 @@ export function useNovaSolicitacaoPage() {
       setShowModalMva(false);
       setPendenciasMva([]);
       mvaDecisionsRef.current = {};
+    art3fDecisionsRef.current = {};
+    setShowModalArt3F(false);
+    setPendenciasArt3F([]);
     usoConsumoDecisionsRef.current = {};
     setShowModalUsoConsumo(false);
     setPendenciasUsoConsumo([]);
@@ -717,6 +753,9 @@ export function useNovaSolicitacaoPage() {
     setShowModalMva(false);
     setPendenciasMva([]);
     mvaDecisionsRef.current = {};
+    art3fDecisionsRef.current = {};
+    setShowModalArt3F(false);
+    setPendenciasArt3F([]);
     usoConsumoDecisionsRef.current = {};
     setShowModalUsoConsumo(false);
     setPendenciasUsoConsumo([]);
@@ -779,6 +818,7 @@ export function useNovaSolicitacaoPage() {
     confirmarConvenio5291EProcessar,
     cancelarModalConvenio5291,
     pendenciasUsoConsumo, showModalUsoConsumo, confirmarUsoConsumoEProcessar, cancelarModalUsoConsumo,
+    pendenciasArt3F, showModalArt3F, confirmarArt3FEProcessar, cancelarModalArt3F,
     pendenciasMva, showModalMva, confirmarMvasEProcessar, cancelarModalMva,
     errorMessage,
     setErrorMessage,

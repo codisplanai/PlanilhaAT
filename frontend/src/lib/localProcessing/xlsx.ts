@@ -756,7 +756,10 @@ function writeCell(doc: XMLDocument, cell: Element, field: string, value: unknow
   const percentageFields = new Set(['a_dst', 'a_ori', 'mva', 'reducao']);
   let normalized = value;
   if (percentageFields.has(field) && percentageFormat === 'percent_number' && typeof normalized === 'number' && normalized <= 1) {
-    normalized = Math.round((normalized * 100 + Number.EPSILON) * 10000) / 10000;
+    // A.DST pode ter cinco ou mais casas percentuais (benefícios de BC reduzida).
+    // Mantém a precisão da taxa sem alterar a formatação ou fórmulas do modelo.
+    const scale = field === 'a_dst' ? 1000000 : 10000;
+    normalized = Math.round((normalized * 100 + Number.EPSILON) * scale) / scale;
   }
 
   if ((field === 'data_emissao' || field === 'data_entrada') && typeof normalized === 'string' && normalized) {

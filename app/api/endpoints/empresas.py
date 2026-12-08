@@ -44,6 +44,7 @@ def criar_empresa(payload: EmpresaCreate, db: Session = Depends(get_db)):
         atividade=payload.atividade,
         a_ori_fixa_parcial=payload.a_ori_fixa_parcial,
         fornecedores_uso_consumo=[item.dict() for item in payload.fornecedores_uso_consumo],
+        beneficio_art3f=payload.beneficio_art3f.dict(),
         ativo=payload.ativo
     )
     db.add(empresa)
@@ -98,6 +99,8 @@ def atualizar_empresa(id: int, payload: EmpresaUpdate, db: Session = Depends(get
         empresa.a_ori_fixa_parcial = payload.a_ori_fixa_parcial
     if payload.fornecedores_uso_consumo is not None:
         empresa.fornecedores_uso_consumo = [item.dict() for item in payload.fornecedores_uso_consumo]
+    if payload.beneficio_art3f is not None:
+        empresa.beneficio_art3f = payload.beneficio_art3f.dict()
     if payload.ativo is not None:
         empresa.ativo = payload.ativo
 
