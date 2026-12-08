@@ -302,11 +302,12 @@ function resolveConvenioAndRatesForItem(params: {
     industrialDecisions, warnings, diagnostic,
   } = params;
   const { context } = request;
+  const origemXmlArt3F = note.origemExtracao === 'xml' || note.rawMetadata.xml_itens_conciliados === true;
   let art3f = avaliarItemArt3F(context.empresa.beneficio_art3f ?? {}, {
     dataOperacao: note.dataEmissao.slice(0, 10), ufDestino: context.empresa.uf,
     interestadual: Boolean(note.ufEmitente && note.ufEmitente !== context.empresa.uf),
     destino: destination, ncm: item.ncm, descricao: item.descricao,
-    descricaoConfiavel: item.descricaoConfiavel, origemXml: note.origemExtracao === 'xml',
+    descricaoConfiavel: item.descricaoConfiavel, origemXml: origemXmlArt3F,
     cst: item.cstIcms, valorSt: item.vIcmsSt, anexo: context.mva_anexo,
     regimeNormal: !context.empresa.optante_simples_nacional,
   });
@@ -314,7 +315,7 @@ function resolveConvenioAndRatesForItem(params: {
     // Decisões humanas resolvem apenas dúvidas sobre a natureza do produto,
     // nunca falta de XML, vigência, ST conhecida ou crédito incompatível.
     const permiteDecisao = art3f.motivo === 'enquadramento_incompleto'
-      && Boolean(note.chaveAcesso) && note.origemExtracao === 'xml' && item.descricaoConfiavel
+      && Boolean(note.chaveAcesso) && origemXmlArt3F && item.descricaoConfiavel
       && ['00', '20'].includes(item.cstIcms ?? '') && !(Number(item.vIcmsSt ?? 0) > 0)
       && context.mva_anexo.length > 0
       && !context.mva_anexo.some(e => e.ncm && item.ncm.startsWith(e.ncm))
