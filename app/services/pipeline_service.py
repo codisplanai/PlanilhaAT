@@ -989,7 +989,7 @@ class ProcessingPipelineService:
                 beneficio, data_operacao=nf_data.data_emissao.date(), uf_destino=uf_empresa_dest,
                 interestadual=is_operacao_interestadual, destino=destino_item, ncm=item.ncm,
                 descricao=item.descricao, descricao_confiavel=item.descricao_confiavel,
-                origem_xml=nf_data.origem_extracao == "xml", cst=item.cst_xml,
+                origem_xml=(nf_data.origem_extracao == "xml" or nf_data.raw_metadata.get("xml_itens_conciliados") is True), cst=item.cst_xml,
                 valor_st=item.v_icms_st, anexo=MvaResolver.get_anexo_entries(),
                 regime_normal=not empresa.optante_simples_nacional,
             )
