@@ -94,3 +94,10 @@ test('SPED C170 preserva origem importada; C190 propaga identificação do forne
   assert.equal(resolveSimpleOriginReference(notes[0], notes[0].itens[0], 'BA', false).rate, 0.04);
   assert.equal(resolveSimpleOriginReference(notes[1], notes[1].itens[0], 'BA', false).rate, 0.07);
 });
+
+test('CRT 3 explícito prevalece sobre indícios de Simples do SPED', () => {
+  const { note: n, item } = note({ crt: '3', csosn: '500' });
+  n.rawMetadata.fornecedor_simples_nacional = true;
+  assert.equal(isSimplesSupplier(n), false);
+  assert.deepEqual(resolveSimpleOriginReference(n, item, 'BA', false), { rate: 0, inferred: false });
+});
