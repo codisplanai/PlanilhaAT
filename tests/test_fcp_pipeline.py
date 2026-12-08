@@ -1153,3 +1153,31 @@ def test_art3f_parcial_prioridade_fcp_credito(db_session, tmp_path, monkeypatch,
     assert nota.a_ori == credito
     assert nota.metadados_extras["fcp_separado"] is False
     assert nota.valor_devido == round_currency(Decimal("1000") * esperado) - Decimal("1000") * credito
+
+
+def test_art3f_xml_sped_conciliados_com_ipi(db_session, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "OUTPUTS_DIR", str(tmp_path))
+    sol, empresa, perfil = _setup_empresa_ba(db_session, configuracoes_extras={"limitar_a_ori_reducoes": True})
+    empresa.beneficio_art3f = {"ativo": True, "confirmado": True}
+    db_session.add(RegraAliquotaEmpresa(empresa_id=empresa.id, aliquota=Decimal("0.1206"), descricao="Acordo genérico"))
+    db_session.commit()
+    key = chave_nfe("2601", 806)
+    xml = _xml_nfe_itens(numero="806", chave=key, itens=[{
+        "ncm":"22060090", "cest":"0202300", "cfop":"6101", "x_prod":"COQUETEL ALCOOLICO",
+        "v_prod":"10540.00", "p_icms":"7.00",
+    }]).replace(b"<vNF>10540.00</vNF>", b"<vNF>11225.10</vNF>").replace(
+        b"</ICMS>", b"</ICMS><IPI><IPITrib><vIPI>685.10</vIPI></IPITrib></IPI>")
+    sped = build_sped_entradas([{"numero":"806", "chave":key, "dt_doc":"10012026",
+        "dt_entrada":"13012026", "itens":[("2102","10540,00")]}])
+    res = ProcessingPipelineService(db_session).process_solicitacao(
+        sol.id, xml_files_bytes=[("806.xml",xml)], sped_file_bytes=sped)
+    db_session.refresh(res)
+    assert len(res.notas_processadas) == 1
+    nota = res.notas_processadas[0]
+    assert nota.data_entrada == date(2026,1,13)
+    assert nota.a_dst_resolvida == Decimal("0.1588248")
+    assert nota.a_ori == Decimal("0.07")
+    assert nota.v_total == Decimal("11225.10")
+    assert nota.base_calculo == Decimal("10540.00")
+    assert nota.ipi_despesas == Decimal("685.10")
+    assert nota.valor_devido == Decimal("1045.02")
