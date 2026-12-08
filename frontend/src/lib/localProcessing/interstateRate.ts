@@ -44,6 +44,8 @@ export function parseSpedTaxCode(raw: string): { origemMercadoria: string; csosn
 
 export function isSimplesSupplier(note: ExtractedNote): boolean {
   const crt = String(note.rawMetadata.crt ?? '').trim();
+  // CRT explícito do documento autorizado prevalece sobre evidências inferidas do SPED.
+  if (crt === '3') return false;
   return ['1', '2', '4'].includes(crt)
     || note.rawMetadata.fornecedor_simples_nacional === true
     || note.itens.some((item) => Boolean(item.csosn));

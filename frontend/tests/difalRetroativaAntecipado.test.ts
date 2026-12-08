@@ -4,6 +4,8 @@ import { installDomParserPolyfill } from './domPolyfill.ts';
 import { buildContext, chave, processar, spedJaneiro, xmlNfe } from './localFixtures.ts';
 import { routePaidEarlyDestination } from '../src/lib/localProcessing/rules.ts';
 import { calculateTax } from '../src/lib/localProcessing/calculations.ts';
+import { readZip } from '../src/lib/localProcessing/zip.ts';
+import { XML_NS, parseXml, workbookSheets, getSharedStrings, getCellValue } from '../src/lib/localProcessing/xlsx.ts';
 
 installDomParserPolyfill();
 
@@ -145,3 +147,58 @@ for (const destination of ['difal', 'difal_antecipado'] as const) {
     assert.equal(numerico.detalhes.base_st, 1338.49);
   });
 }
+
+// Regressão sintética dos valores observados no RP-158: o SPED pode zerar o ICMS
+// e propagar CSOSN de outra nota; o XML deve prevalecer no regime e valores.
+test('DIFAL: CRT normal e A.ORI 7% do XML prevalecem sobre SPED zerado e CSOSN de outra NF', async () => {
+  const nota = { ...nota901, itens: [['2911', '16,75']] as Array<[string, string]> };
+  const outra = { ...nota901, numero: '960', chave: CHAVE_960, itens: [['2910', '4,00']] as Array<[string, string]> };
+  const sped = spedJaneiro([nota, outra])
+    .replace('|000|2911||16,75|12,00|', '|090|2911||0,00|0,00|')
+    .replace('|000|2910|', '|500|2910|');
+  const xml1 = xmlNfe('901', CHAVE_901, '16.75', '2026-01-10', '6911').replace('<pICMS>12.00</pICMS>', '<pICMS>7.00</pICMS>');
+  const xml2 = xmlNfe('960', CHAVE_960, '4.00', '2026-01-10', '6910')
+    .replace('<vNF>4.00</vNF>', '<vIPI>0.13</vIPI><vNF>4.13</vNF>')
+    .replace('</ICMS></imposto>', '</ICMS><IPI><IPITrib><vIPI>0.13</vIPI></IPITrib></IPI></imposto>');
+  const context = buildContext();
+  for (const template of context.templates_ativos) {
+    if (template.tipo === 'difal') template.mapeamento_campos.aliquota_format = 'percent_number';
+  }
+  const result = await processar(context, { sped, xmls: [['901.xml', xml1], ['960.xml', xml2]] }, { [CHAVE_901 + ':1']: false, [CHAVE_960 + ':1']: false });
+  const rows = result.rowsByDestination.difal ?? [];
+  const primeira = rows.find(r => r.numero_nota === '901');
+  const segunda = rows.find(r => r.numero_nota === '960');
+  assert.ok(primeira && segunda);
+  assert.equal(primeira.a_ori, 0.07);
+  assert.equal(primeira.aliq_simples, 'N');
+  assert.equal(primeira.credito, 1.17);
+  assert.equal(segunda.aliq_simples, 'N');
+  assert.equal(segunda.a_ori, 0.12);
+  assert.equal(segunda.v_total, 4.13);
+  assert.equal(segunda.base_calculo, 4);
+  assert.equal(segunda.ipi_despesas, 0.13);
+  assert.equal(segunda.credito, 0.48);
+  const artifact = result.artifacts.find(a => a.tipo === 'difal');
+  assert.ok(artifact);
+  const entries = await readZip(artifact.bytes);
+  const sheet = workbookSheets(entries).find(s => !s.hidden);
+  assert.ok(sheet);
+  const doc = parseXml(entries.get(sheet.path)!, sheet.path);
+  const shared = getSharedStrings(entries);
+  const cells = Array.from(doc.getElementsByTagNameNS(XML_NS, 'c'));
+  const cell = (ref: string) => cells.find(c => c.getAttribute('r') === ref)!;
+  const value = (ref: string) => getCellValue(cell(ref), shared);
+  for (const [number, total, ipi, rate] of [
+    ['901', '16.75', '0', '7'],
+    ['960', '4', '0.13', '12'],
+  ]) {
+    const noteCell = cells.find(c => /^D\d+$/.test(c.getAttribute('r') ?? '') && getCellValue(c, shared) === number);
+    assert.ok(noteCell, 'NF deve estar no arquivo XLSX');
+    const row = noteCell.getAttribute('r')!.slice(1);
+    assert.equal(value('E' + row), total);
+    assert.equal(value('F' + row), ipi);
+    assert.equal(value('G' + row), 'N');
+    assert.equal(value('J' + row), rate);
+    assert.ok(cell('H' + row).getElementsByTagNameNS(XML_NS, 'f').length);
+  }
+});
