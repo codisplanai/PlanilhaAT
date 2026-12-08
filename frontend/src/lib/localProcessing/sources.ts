@@ -111,6 +111,10 @@ export function enrichSpedWithXml(sped: ExtractedNote, xml: ExtractedNote): void
       || uniformSpedCfop
       || item.cfop,
   }));
+  // A origem contábil continua SPED; os itens agora vêm do XML conciliado.
+  if (xml.chaveAcesso && xml.chaveAcesso === sped.chaveAcesso && /^\d{44}$/.test(xml.chaveAcesso)) {
+    sped.rawMetadata.xml_itens_conciliados = true;
+  }
   sped.rawMetadata.cfop_origem = matchingSpedItems
     ? 'sped_c170_por_item'
     : uniformSpedCfop ? 'sped_cfop_uniforme' : 'xml_sem_correspondencia_segura';

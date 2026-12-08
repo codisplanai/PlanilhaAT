@@ -1,4 +1,5 @@
 import { bonusDecision, routeBonusRevenda } from './bonusRouting.ts';
+import { avaliarItemArt3F, ART3F_RATE, ART3F_ICMS_RATE, ART3F_FCP_RATE, ART3F_ORIGIN } from './beneficioArt3f.ts';
 import type { JsonObject } from '../../types/common';
 import type {
   LocalGeneratedArtifact,
@@ -7,6 +8,7 @@ import type {
   LocalProcessingResult,
   LocalTemplateDescriptor,
   MvaPending,
+  Art3FPending,
 } from '../../types/localProcessing';
 import type {
   AvisoAvaliacao,
@@ -231,11 +233,12 @@ export function groupKey(
   convenio5291Applied: boolean,
   reducao: number | null = null,
   fcpSeparado: number | null = null,
+  precisionADst = 4,
 ): string {
   return [
     destination,
     roundRate(aOri, 4),
-    roundRate(aDst, 4),
+    roundRate(aDst, precisionADst),
     roundRate(mva, 4),
     convenio5291Applied ? '1' : '0',
     reducao == null ? 'none' : roundRate(reducao, 5),
@@ -269,6 +272,18 @@ function pushReductionWarning(
   });
 }
 
+class Art3FReviewRequired extends Error {
+  readonly pending: Art3FPending;
+  constructor(note: ExtractedNote, item: ExtractedItem, motivo: string, permiteDecisao = false) {
+    super(`NF-e ${note.numeroNota}, item ${item.itemNumero}, NCM ${item.ncm}: revisão fiscal do Art. 3º-F necessária (${motivo}).`);
+    this.pending = {
+      key: `${note.chaveAcesso}:${item.itemNumero}`, chaveAcesso: note.chaveAcesso,
+      numeroNota: note.numeroNota, itemNumero: item.itemNumero, ncm: item.ncm, cest: item.cest,
+      descricao: item.descricao, motivo, permiteDecisao,
+    };
+  }
+}
+
 function resolveConvenioAndRatesForItem(params: {
   request: LocalProcessingRequest;
   note: ExtractedNote;
@@ -287,7 +302,51 @@ function resolveConvenioAndRatesForItem(params: {
     industrialDecisions, warnings, diagnostic,
   } = params;
   const { context } = request;
-  const rate = withNoteContext(note, () => resolveDestinationRate(context, item, destination));
+  const origemXmlArt3F = note.origemExtracao === 'xml' || note.rawMetadata.xml_itens_conciliados === true;
+  let art3f = avaliarItemArt3F(context.empresa.beneficio_art3f ?? {}, {
+    dataOperacao: note.dataEmissao.slice(0, 10), ufDestino: context.empresa.uf,
+    interestadual: Boolean(note.ufEmitente && note.ufEmitente !== context.empresa.uf),
+    destino: destination, ncm: item.ncm, descricao: item.descricao,
+    descricaoConfiavel: item.descricaoConfiavel, origemXml: origemXmlArt3F,
+    cst: item.cstIcms, valorSt: item.vIcmsSt, anexo: context.mva_anexo,
+    regimeNormal: !context.empresa.optante_simples_nacional,
+  });
+  if (art3f.status === 'revisar') {
+    // Decisões humanas resolvem apenas dúvidas sobre a natureza do produto,
+    // nunca falta de XML, vigência, ST conhecida ou crédito incompatível.
+    const permiteDecisao = art3f.motivo === 'enquadramento_incompleto'
+      && Boolean(note.chaveAcesso) && origemXmlArt3F && item.descricaoConfiavel
+      && ['00', '20'].includes(item.cstIcms ?? '') && !(Number(item.vIcmsSt ?? 0) > 0)
+      && context.mva_anexo.length > 0
+      && !context.mva_anexo.some(e => e.ncm && item.ncm.startsWith(e.ncm))
+      && !item.ncm.startsWith('22089');
+    const key = `${note.chaveAcesso}:${item.itemNumero}`;
+    const decisao = permiteDecisao ? request.art3fDecisions?.[key] : undefined;
+    if (decisao !== 'aplicar' && decisao !== 'normal') {
+      throw new Art3FReviewRequired(note, item, art3f.motivo, permiteDecisao);
+    }
+    art3f = decisao === 'aplicar'
+      ? { status: 'aplicar', aliquota: ART3F_RATE, motivo: ART3F_ORIGIN }
+      : { status: 'normal', motivo: 'revisao_manual_inelegivel' };
+    warnings.push({ numero_nota: note.numeroNota, serie: note.serie, item_numero: item.itemNumero,
+      arquivo: note.filename, aviso: `Art. 3º-F: classificação fiscal confirmada manualmente (${decisao}).` });
+    diagnostic?.event('info', 'validacao', 'Classificação Art. 3º-F confirmada manualmente.', {
+      numeroNota: note.numeroNota, itemNumero: item.itemNumero, decisao,
+    });
+  }
+  const art3fAplicado = art3f.status === 'aplicar';
+  if (art3fAplicado) {
+    const fixa = context.empresa.a_ori_fixa_parcial;
+    if (![0.04, 0.07, 0.12].some(r => Math.abs(r - item.aOri) < 1e-10)
+      || Math.abs(item.baseCalculo * item.aOri - item.vIcms) > 0.01000001
+      || Math.abs(item.baseCalculo - (item.vTotal - item.ipiDespesas)) > 0.01000001
+      || (fixa != null && Math.abs(Number(fixa) - item.aOri) > 1e-10)) {
+      throw new Art3FReviewRequired(note, item, 'credito_ou_base_incompativel');
+    }
+  }
+  const rate: TaxRateResolution = art3fAplicado
+    ? { aliquota: ART3F_ICMS_RATE, origem: ART3F_ORIGIN, detalhe: 'Art. 3º-F: redução 41,176%; ICMS e FCP reduzidos' }
+    : withNoteContext(note, () => resolveDestinationRate(context, item, destination));
   // Nenhuma mudança de regra para DIFAL ou Tributária/ST.
   const possivelAgricola = PARTIAL_DESTINATIONS.has(destination)
     ? resolveAnexoIIApplication(
@@ -308,19 +367,25 @@ function resolveConvenioAndRatesForItem(params: {
   const tributariaReduction = TAX_SUBSTITUTION_DESTINATIONS.has(destination)
     ? withNoteContext(note, () => resolveTributariaReduction(context, item))
     : null;
-  const fcpResolution = withNoteContext(note, () => resolveFcp(context, item));
+  if (art3fAplicado && convenio?.applied) {
+    throw new Error(`NF-e ${note.numeroNota}, item ${item.itemNumero}: conflito entre Art. 3º-F e Convênio 52/91.`);
+  }
+  const fcpResolution: TaxRateResolution | null = art3fAplicado
+    ? { aliquota: ART3F_FCP_RATE, origem: ART3F_ORIGIN, detalhe: 'FCP de 2% sobre base reduzida do Art. 3º-F' }
+    : withNoteContext(note, () => resolveFcp(context, item));
   // Com o Convênio 52/91 aplicado, a A.DST da redução por produto não é usada.
   if (!convenio?.applied) pushReductionWarning(rate, note, item, warnings, diagnostic);
   pushReductionWarning(tributariaReduction, note, item, warnings, diagnostic);
   pushReductionWarning(fcpResolution, note, item, warnings, diagnostic, 'FCP');
   const itemReducao: number | null = tributariaReduction ? tributariaReduction.aliquota : null;
   const baseADst = convenio?.applied ? Number(convenio.aDst) : rate.aliquota;
-  const { fcpSeparado, effectiveADst } = computeFcpApplication(
+  const { fcpSeparado, effectiveADst: calculatedADst } = computeFcpApplication(
     destination,
     Boolean(context.empresa.optante_simples_nacional),
     baseADst,
     fcpResolution,
   );
+  const effectiveADst = art3fAplicado ? ART3F_RATE : calculatedADst;
   const originalAOri = item.aOri;
   const effectiveRate = convenio?.applied
     ? {
@@ -359,9 +424,9 @@ function resolveConvenioAndRatesForItem(params: {
   const resolvedAOri = isDifal
     ? (aOriHighlighted ? documentAOri : 0)
     : (convenio?.applied ? Number(convenio.aOri) : (aOriInfCompl ? infComplRate : referenceRate));
-  const originRate = resolveOriginRate(
-    context, destination, resolvedAOri, effectiveADst, effectiveRate.origem,
-  );
+  const originRate = art3fAplicado
+    ? { aOri: item.aOri, limited: false, fixed: false, limitWaived: false }
+    : resolveOriginRate(context, destination, resolvedAOri, effectiveADst, effectiveRate.origem);
   const aOri = isDifal ? (aOriHighlighted ? originRate.aOri : 0) : originRate.aOri;
   const aOriInferredSimples = !isDifal && reference.inferred && !originRate.fixed;
   if (aOriInferredSimples) {
@@ -960,6 +1025,7 @@ export async function processFiscalLocally(
   const ignored: NotaIgnorada[] = [...sources.ignoredNotes as NotaIgnorada[]];
   const excluded: ItemExcluido[] = [];
   const pendingMvas: MvaPending[] = [];
+  const pendingArt3F: Art3FPending[] = [];
   const warnings: AvisoAvaliacao[] = [];
   const missingCfops: Record<string, number> = {};
   const rowsByDestination: Partial<Record<TipoPlanilha, LocalOutputRow[]>> = {};
@@ -1240,7 +1306,9 @@ export async function processFiscalLocally(
         }
       }
 
-      const resolved = resolveConvenioAndRatesForItem({
+      let resolved: ReturnType<typeof resolveConvenioAndRatesForItem>;
+      try {
+        resolved = resolveConvenioAndRatesForItem({
         request,
         note,
         item,
@@ -1251,7 +1319,14 @@ export async function processFiscalLocally(
         industrialDecisions,
         warnings,
         diagnostic,
-      });
+        });
+      } catch (error) {
+        if (request.reviewPendingArt3F && error instanceof Art3FReviewRequired) {
+          pendingArt3F.push(error.pending);
+          continue;
+        }
+        throw error;
+      }
       const {
         convenio, itemReducao, baseADst, effectiveADst, effectiveRate, fcpResolution, fcpSeparado,
         originalAOri, originRate, aOri, aOriInferredSimples, aOriHighlighted, aOriInfCompl,
@@ -1359,7 +1434,8 @@ export async function processFiscalLocally(
         Boolean(convenio?.applied),
         itemReducao,
         fcpSeparado,
-      ) + (mvaPolicySource.startsWith('manual: ') ? '|manual|' + JSON.stringify(mvaPolicySource) : '');
+        effectiveRate.origem === ART3F_ORIGIN ? 8 : 4,
+      ) + (effectiveRate.origem === ART3F_ORIGIN ? '|art3f' : '') + (mvaPolicySource.startsWith('manual: ') ? '|manual|' + JSON.stringify(mvaPolicySource) : '');
       const group: Group = groups.get(key) ?? {
         destination,
         aOri,
@@ -1467,6 +1543,15 @@ export async function processFiscalLocally(
     });
   }
 
+  if (pendingArt3F.length > 0) {
+    if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';
+    diagnostic?.stage('validacao', 'Processamento pausado para revisão fiscal do Art. 3º-F.', { pendencias: pendingArt3F.length });
+    return {
+      preAnalysis: { requer_decisao: true, notas_bonificacao: [], itens_convenio_52_91: [], itens_art3f: pendingArt3F },
+      notasProcessadas: [], notasIgnoradas: ignored, itensExcluidos: [], avisosAvaliacao: [],
+      cfopsSemRegra: {}, rowsByDestination: {}, artifacts: [],
+    };
+  }
   if (pendingMvas.length > 0) {
     if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';
     diagnostic?.stage('validacao','Processamento pausado para confirmação de MVA.',{pendencias:pendingMvas.length});

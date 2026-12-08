@@ -167,6 +167,9 @@ def enrich_sped_with_xml(nf_sped: ExtractedNFData, nf_xml: ExtractedNFData) -> N
             "sped_cfop_uniforme" if uniform_cfop else "xml_sem_correspondencia_segura"
         )
         nf_sped.itens = new_itens
+        if (nf_xml.chave_acesso and nf_xml.chave_acesso == nf_sped.chave_acesso
+                and re.fullmatch(r"\d{44}", nf_xml.chave_acesso)):
+            nf_sped.raw_metadata["xml_itens_conciliados"] = True
         if nf_xml.v_total_nota > Decimal("0.00"):
             nf_sped.v_total_nota = nf_xml.v_total_nota
         if nf_xml.v_bc_nota > Decimal("0.00"):

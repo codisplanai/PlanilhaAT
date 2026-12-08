@@ -1,8 +1,8 @@
 import re
 from decimal import Decimal
 from typing import Optional, List, Literal
-from datetime import datetime
-from pydantic import BaseModel, Field, validator
+from datetime import date, datetime
+from pydantic import BaseModel, Field, StrictBool, root_validator, validator
 
 from app.constants import ATIVIDADE_COMERCIO, ATIVIDADES_EMPRESA, UFS_BRASIL
 from app.schemas.regra_aliquota_empresa import TermoAcordoOut
@@ -77,6 +77,35 @@ def validar_fornecedores(value):
     return value
 
 
+class BeneficioArt3FConfig(BaseModel):
+    ativo: StrictBool = False
+    confirmado: StrictBool = False
+    credenciamento: Optional[str] = Field(None, max_length=255)
+    vigencia_inicio: Optional[str] = None
+    vigencia_fim: Optional[str] = None
+    observacoes: Optional[str] = Field(None, max_length=2000)
+
+    @validator("vigencia_inicio", "vigencia_fim")
+    def validar_data(cls, value):
+        if value is not None:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                raise ValueError("Data deve estar no formato AAAA-MM-DD")
+            date.fromisoformat(value)
+        return value
+
+    @root_validator(skip_on_failure=True)
+    def validar_habilitacao(cls, values):
+        if values.get("ativo") and not values.get("confirmado"):
+            raise ValueError("Confirme a habilitação fiscal antes de ativar o benefício")
+        inicio, fim = values.get("vigencia_inicio"), values.get("vigencia_fim")
+        if inicio and fim and inicio > fim:
+            raise ValueError("Início da vigência posterior ao fim")
+        return values
+
+    class Config:
+        extra = "forbid"
+
+
 class EmpresaBase(BaseModel):
     razao_social: str = Field(..., max_length=255, example="Empresa Exemplo LTDA")
     cnpj: str = Field(..., example="12345678000195")
@@ -88,6 +117,7 @@ class EmpresaBase(BaseModel):
     a_ori_fixa_parcial: Optional[Decimal] = Field(None, example=0.12)
     fornecedores_uso_consumo: List[FornecedorUsoConsumo] = Field(default_factory=list, max_items=500)
     _validar_fornecedores = validator('fornecedores_uso_consumo', allow_reuse=True)(validar_fornecedores)
+    beneficio_art3f: BeneficioArt3FConfig = Field(default_factory=BeneficioArt3FConfig)
     ativo: bool = True
 
     @validator("cnpj")
@@ -130,6 +160,7 @@ class EmpresaUpdate(BaseModel):
     a_ori_fixa_parcial: Optional[Decimal] = None
     fornecedores_uso_consumo: Optional[List[FornecedorUsoConsumo]] = Field(None, max_items=500)
     _validar_fornecedores = validator('fornecedores_uso_consumo', allow_reuse=True)(validar_fornecedores)
+    beneficio_art3f: Optional[BeneficioArt3FConfig] = None
     ativo: Optional[bool] = None
 
     @validator("atividade")

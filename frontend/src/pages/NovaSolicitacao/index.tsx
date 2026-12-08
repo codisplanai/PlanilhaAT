@@ -10,6 +10,7 @@ import { ModalConfirmacaoConvenio5291 } from '../../components/ModalConfirmacaoC
 import { ModalPendenciaCteNfe } from '../../components/ModalPendenciaCteNfe';
 import { ModalConfirmacaoUsoConsumo } from '../../components/ModalConfirmacaoUsoConsumo';
 import { ModalPendenciaMva } from '../../components/ModalPendenciaMva';
+import { ModalRevisaoArt3F } from '../../components/ModalRevisaoArt3F';
 import { CompanySelectionStep } from './CompanySelectionStep';
 import { PeriodSelectionStep } from './PeriodSelectionStep';
 import { FiscalFilesStep } from './FiscalFilesStep';
@@ -75,6 +76,7 @@ export const NovaSolicitacaoPage: React.FC = () => {
     confirmarConvenio5291EProcessar,
     cancelarModalConvenio5291,
     pendenciasUsoConsumo, showModalUsoConsumo, confirmarUsoConsumoEProcessar, cancelarModalUsoConsumo,
+    pendenciasArt3F, showModalArt3F, confirmarArt3FEProcessar, cancelarModalArt3F,
     pendenciasMva, showModalMva, confirmarMvasEProcessar, cancelarModalMva,
     diagnosticSession,
     clearDiagnostic,
@@ -203,6 +205,13 @@ export const NovaSolicitacaoPage: React.FC = () => {
         industria={selectedEmpresa?.atividade === 'industria'}
       />
 
+      {showModalArt3F && <ModalRevisaoArt3F
+        itens={pendenciasArt3F}
+        xmlFiles={xmlFiles}
+        onClose={cancelarModalArt3F}
+        onConfirm={confirmarArt3FEProcessar}
+        isProcessing={isProcessing}
+      />}
       {showModalMva && <ModalPendenciaMva
         pendencias={pendenciasMva}
         xmlFiles={xmlFiles}

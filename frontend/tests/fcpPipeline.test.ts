@@ -19,7 +19,7 @@ import { readZip } from '../src/lib/localProcessing/zip.ts';
 import type { LocalProcessingContext, LocalTemplateDescriptor } from '../src/types/localProcessing.ts';
 import type { RegraFcp } from '../src/types/regraFcp.ts';
 import type { TipoPlanilha } from '../src/types/solicitacao.ts';
-import { EMPRESA_CNPJ, chave as chaveNfe } from './localFixtures.ts';
+import { EMPRESA_CNPJ, chave as chaveNfe, spedJaneiro } from './localFixtures.ts';
 
 const FORNECEDOR_CNPJ = '98765432000180';
 const TRANSPORTADORA_CNPJ = '11222333000181';
@@ -1069,4 +1069,68 @@ test('coquetéis: CFOP de entrada e bonificação ST, MVA revisada e FCP do fret
   const artifact = result.artifacts.find(a => a.tipo === 'antecipacao_tributaria');
   assert.ok(artifact);
   assert.deepEqual((await readSheetValues(artifact.bytes, '01-2026 FCP')).visibleNames, ['01-2026','01-2026 FCP']);
+});
+
+
+test('Art. 3-F preserva precisão, prevalece sobre acordo genérico e não duplica FCP', async () => {
+  for (const habilitado of [true, false]) {
+    const context = buildFcpContext({
+      termoAcordo:{id:1,aliquota:0.1206},
+      regrasFcp:[makeFcpRule(1,'2206',0.02)],
+      configuracoesExtras:{limitar_a_ori_reducoes:true},
+    });
+    context.empresa.beneficio_art3f = {ativo:habilitado,confirmado:habilitado};
+    const xml = xmlNfeItens({numero:'805',chave:chaveNfe('2601',805),itens:[
+      {ncm:'22060090',cest:'0202300',cfop:'6102',xProd:'COQUETEL ALCOOLICO',vProd:'1000.00'},
+    ]});
+    const result = await processFiscalLocally({
+      solicitacaoId:'art3f-805', periodoInicio:'2026-01-01',periodoFim:'2026-01-31',context,
+      input:{xmlFiles:[new File([xml],'805.xml')]},
+    }, new Map(), loadTemplate);
+    assert.equal(result.notasProcessadas.length,1);
+    const nota = result.notasProcessadas[0];
+    assert.equal(nota.a_dst_resolvida,habilitado ? 0.1588248 : 0.1406);
+    assert.equal(nota.a_ori,habilitado ? 0.12 : 0.10);
+    // A diferença de dois valores monetários em JS pode conter ruído IEEE-754.
+    // Compare os centavos, mantendo as asserções exatas da alíquota e do Excel.
+    assert.equal(Math.round(nota.valor_devido * 100), habilitado ? 3882 : 4060);
+    assert.equal(nota.metadados_extras.fcp_separado,false);
+    const artifact = result.artifacts.find(a=>a.tipo==='antecipacao_parcial')!;
+    // O modelo RP-153 mantém o nome original da aba mensal.
+    const sheet = await readSheetValues(artifact.bytes,'JANEIRO');
+    assert.equal(Number(sheet.cell('H4')),habilitado ? 15.88248 : 14.06);
+  }
+});
+
+
+test('Art. 3-F XML mais SPED: preserva IPI, crédito de 7% e data de entrada', async () => {
+  const context = buildFcpContext({
+    termoAcordo: {id:1, aliquota:0.1206},
+    regrasFcp:[makeFcpRule(1,'2206',0.02)],
+    configuracoesExtras:{limitar_a_ori_reducoes:true},
+  });
+  context.empresa.beneficio_art3f = {ativo:true,confirmado:true};
+  const key = chaveNfe('2601',806);
+  const xml = xmlNfeItens({numero:'806',chave:key,itens:[
+    {ncm:'22060090',cest:'0202300',cfop:'6101',xProd:'COQUETEL ALCOOLICO',vProd:'10540.00',pIcms:'7.00'},
+  ]}).replace('<vNF>10540.00</vNF>','<vNF>11225.10</vNF>')
+    .replace('</ICMS></imposto>','</ICMS><IPI><IPITrib><vIPI>685.10</vIPI></IPITrib></IPI></imposto>');
+  const sped = spedJaneiro([{numero:'806',chave:key,dtDoc:'10012026',dtEntrada:'13012026',itens:[['2102','10540,00']]}]);
+  const result = await processFiscalLocally({
+    solicitacaoId:'art3f-806',periodoInicio:'2026-01-01',periodoFim:'2026-01-31',context,
+    input:{xmlFiles:[new File([xml],'806.xml')],spedFiles:[new File([sped],'sped.txt')]},
+    reviewPendingArt3F:true,
+  },new Map(),loadTemplate);
+  assert.equal(result.preAnalysis.requer_decisao,false);
+  assert.equal(result.notasProcessadas.length,1);
+  const nota = result.notasProcessadas[0];
+  assert.equal(nota.data_entrada,'2026-01-13');
+  assert.equal(nota.a_dst_resolvida,0.1588248);
+  assert.equal(nota.a_ori,0.07);
+  assert.equal(nota.v_total,11225.10);
+  assert.equal(nota.base_calculo,10540);
+  assert.equal(nota.ipi_despesas,685.10);
+  assert.equal(Math.round(nota.valor_devido*100),104502);
+  const sheet = await readSheetValues(result.artifacts.find(a=>a.tipo==='antecipacao_parcial')!.bytes,'JANEIRO');
+  assert.equal(Number(sheet.cell('H4')),15.88248);
 });

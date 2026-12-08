@@ -33,6 +33,12 @@ const empresaSchema = z.object({
       (value) => !Number.isNaN(parsePercentInput(value)),
       'Informe um percentual entre 0 e 100 (ex: 12) ou deixe vazio',
     ),
+  beneficio_ativo: z.boolean(),
+  beneficio_confirmado: z.boolean(),
+  beneficio_credenciamento: z.string().max(255),
+  beneficio_inicio: z.string(),
+  beneficio_fim: z.string(),
+  beneficio_observacoes: z.string().max(2000),
   ativo: z.boolean(),
 });
 
@@ -47,6 +53,12 @@ const EMPTY_FORM: EmpresaFormData = {
   optante_simples_nacional: false,
   atividade: 'comercio',
   a_ori_fixa_parcial: '',
+  beneficio_ativo: false,
+  beneficio_confirmado: false,
+  beneficio_credenciamento: '',
+  beneficio_inicio: '',
+  beneficio_fim: '',
+  beneficio_observacoes: '',
   ativo: true,
 };
 
@@ -156,6 +168,12 @@ export function useEmpresasPage() {
       optante_simples_nacional: Boolean(empresa.optante_simples_nacional),
       atividade: empresa.atividade ?? 'comercio',
       a_ori_fixa_parcial: formatPercentInput(empresa.a_ori_fixa_parcial),
+      beneficio_ativo: empresa.beneficio_art3f?.ativo ?? false,
+      beneficio_confirmado: empresa.beneficio_art3f?.confirmado ?? false,
+      beneficio_credenciamento: empresa.beneficio_art3f?.credenciamento ?? '',
+      beneficio_inicio: empresa.beneficio_art3f?.vigencia_inicio ?? '',
+      beneficio_fim: empresa.beneficio_art3f?.vigencia_fim ?? '',
+      beneficio_observacoes: empresa.beneficio_art3f?.observacoes ?? '',
       ativo: empresa.ativo,
     });
     setModalOpen(true);
@@ -183,7 +201,27 @@ export function useEmpresasPage() {
       setErrorMessage('Não é permitido repetir o mesmo NCM em um fornecedor.');
       return;
     }
+    if (data.beneficio_ativo && !data.beneficio_confirmado) {
+      setErrorMessage('Confirme a habilitação fiscal antes de ativar o benefício de bebidas.');
+      return;
+    }
+    if (data.beneficio_inicio && data.beneficio_fim && data.beneficio_inicio > data.beneficio_fim) {
+      setErrorMessage('O início da vigência do benefício não pode ser posterior ao fim.');
+      return;
+    }
+    if (data.beneficio_ativo && (data.uf !== 'BA' || data.optante_simples_nacional || data.atividade !== 'comercio')) {
+      setErrorMessage('O benefício de bebidas está restrito a empresas comerciais da Bahia em regime normal nesta implementação.');
+      return;
+    }
     const payload: EmpresaCreate = {
+      beneficio_art3f: {
+        ativo: data.beneficio_ativo,
+        confirmado: data.beneficio_ativo && data.beneficio_confirmado,
+        credenciamento: data.beneficio_credenciamento.trim() || null,
+        vigencia_inicio: data.beneficio_inicio || null,
+        vigencia_fim: data.beneficio_fim || null,
+        observacoes: data.beneficio_observacoes.trim() || null,
+      },
       fornecedores_uso_consumo: fornecedores,
       razao_social: data.razao_social.trim(),
       cnpj: data.cnpj.replace(/\D/g, ''),

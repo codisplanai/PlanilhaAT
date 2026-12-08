@@ -58,6 +58,7 @@ export interface LocalProcessingContext {
     | 'atividade'
     | 'a_ori_fixa_parcial'
     | 'fornecedores_uso_consumo'
+    | 'beneficio_art3f'
   > & {
     termo_acordo?: {
       id: number;
@@ -142,6 +143,19 @@ export interface LocalFiscalInput {
   entrySheet?: File | null;
 }
 
+export interface Art3FPending {
+  key: string;
+  chaveAcesso: string;
+  numeroNota: string;
+  itemNumero: number;
+  ncm: string;
+  cest: string;
+  descricao: string;
+  motivo: string;
+  permiteDecisao: boolean;
+}
+export type Art3FDecision = 'aplicar' | 'normal';
+
 export interface LocalProcessingRequest {
   solicitacaoId: string;
   periodoInicio: string;
@@ -154,6 +168,8 @@ export interface LocalProcessingRequest {
   ignoreMissingCteNotes?: boolean;
   reviewPendingMva?: boolean;
   mvaDecisions?: Record<string, MvaDecision>;
+  reviewPendingArt3F?: boolean;
+  art3fDecisions?: Record<string, Art3FDecision>;
   diagnostic?: DiagnosticRecorder;
 }
 
@@ -203,6 +219,7 @@ export interface LocalProcessingResult {
     itens_convenio_52_91: Convenio5291Pendencia[];
     ctes_sem_nfe?: CteSemNfePendencia[];
     itens_mva?: MvaPending[];
+    itens_art3f?: Art3FPending[];
     notas_uso_consumo?: UsoConsumoPending[];
   };
   solicitacao?: Solicitacao;
