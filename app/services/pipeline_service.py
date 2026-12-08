@@ -331,7 +331,7 @@ class ProcessingPipelineService:
                     bool(nf_data.raw_metadata.get("fornecedor_simples_nacional"))
                     or any(bool(it.csosn) for it in nf_data.itens)
                 )
-                is_fornecedor_simples = crt_fornecedor in ("1", "2", "4") or evidencia_csosn
+                is_fornecedor_simples = crt_fornecedor != "3" and (crt_fornecedor in ("1", "2", "4") or evidencia_csosn)
                 # Coluna da MVA do Anexo 1 (fluxo geral da Tributária). Decidida pelo CRT,
                 # e não por is_fornecedor_simples: o CRT 2 conta como Simples para a A.ORI
                 # e o DIFAL, mas usa a MVA ajustada. Sem CRT (nota só do SPED), a

@@ -56,7 +56,13 @@ export function enrichSpedWithXml(sped: ExtractedNote, xml: ExtractedNote): void
     sped.rawMetadata.icms_st_xml = xml.rawMetadata.icms_st_xml;
   }
   if (xml.rawMetadata.crt) sped.rawMetadata.crt = xml.rawMetadata.crt;
-  if (xml.rawMetadata.fornecedor_simples_nacional === true) sped.rawMetadata.fornecedor_simples_nacional = true;
+  // Não manter a indicação de Simples propagada por CNPJ no SPED quando
+  // o XML autorizado informa regime normal. Sem CRT, preservar o fallback.
+  if (String(xml.rawMetadata.crt ?? '').trim() === '3') {
+    sped.rawMetadata.fornecedor_simples_nacional = false;
+  } else if (xml.rawMetadata.fornecedor_simples_nacional === true) {
+    sped.rawMetadata.fornecedor_simples_nacional = true;
+  }
   if (!sped.rawMetadata.emit_nome && xml.rawMetadata.emit_nome) {
     sped.rawMetadata.emit_nome = xml.rawMetadata.emit_nome;
   }
