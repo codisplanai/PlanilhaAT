@@ -1070,3 +1070,31 @@ test('coquetéis: CFOP de entrada e bonificação ST, MVA revisada e FCP do fret
   assert.ok(artifact);
   assert.deepEqual((await readSheetValues(artifact.bytes, '01-2026 FCP')).visibleNames, ['01-2026','01-2026 FCP']);
 });
+
+
+test('Art. 3-F preserva precisão, prevalece sobre acordo genérico e não duplica FCP', async () => {
+  for (const habilitado of [true, false]) {
+    const context = buildFcpContext({
+      termoAcordo:{id:1,aliquota:0.1206},
+      regrasFcp:[makeFcpRule(1,'2206',0.02)],
+      configuracoesExtras:{limitar_a_ori_reducoes:true},
+    });
+    context.empresa.beneficio_art3f = {ativo:habilitado,confirmado:habilitado};
+    const xml = xmlNfeItens({numero:'805',chave:chaveNfe('2601',805),itens:[
+      {ncm:'22060090',cest:'0202300',cfop:'6102',xProd:'COQUETEL ALCOOLICO',vProd:'1000.00'},
+    ]});
+    const result = await processFiscalLocally({
+      solicitacaoId:'art3f-805', periodoInicio:'2026-01-01',periodoFim:'2026-01-31',context,
+      input:{xmlFiles:[new File([xml],'805.xml')]},
+    }, new Map(), loadTemplate);
+    assert.equal(result.notasProcessadas.length,1);
+    const nota = result.notasProcessadas[0];
+    assert.equal(nota.a_dst_resolvida,habilitado ? 0.1588248 : 0.1406);
+    assert.equal(nota.a_ori,habilitado ? 0.12 : 0.10);
+    assert.equal(nota.valor_devido,habilitado ? 38.82 : 40.60);
+    assert.equal(nota.metadados_extras.fcp_separado,false);
+    const artifact = result.artifacts.find(a=>a.tipo==='antecipacao_parcial')!;
+    const sheet = await readSheetValues(artifact.bytes,'01-2026');
+    assert.equal(Number(sheet.cell('H4')),habilitado ? 15.88248 : 14.06);
+  }
+});
