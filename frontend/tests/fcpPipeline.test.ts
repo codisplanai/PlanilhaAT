@@ -1091,7 +1091,9 @@ test('Art. 3-F preserva precisão, prevalece sobre acordo genérico e não dupli
     const nota = result.notasProcessadas[0];
     assert.equal(nota.a_dst_resolvida,habilitado ? 0.1588248 : 0.1406);
     assert.equal(nota.a_ori,habilitado ? 0.12 : 0.10);
-    assert.equal(nota.valor_devido,habilitado ? 38.82 : 40.60);
+    // A diferença de dois valores monetários em JS pode conter ruído IEEE-754.
+    // Compare os centavos, mantendo as asserções exatas da alíquota e do Excel.
+    assert.equal(Math.round(nota.valor_devido * 100), habilitado ? 3882 : 4060);
     assert.equal(nota.metadados_extras.fcp_separado,false);
     const artifact = result.artifacts.find(a=>a.tipo==='antecipacao_parcial')!;
     const sheet = await readSheetValues(artifact.bytes,'01-2026');
