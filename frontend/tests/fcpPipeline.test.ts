@@ -1096,7 +1096,8 @@ test('Art. 3-F preserva precisão, prevalece sobre acordo genérico e não dupli
     assert.equal(Math.round(nota.valor_devido * 100), habilitado ? 3882 : 4060);
     assert.equal(nota.metadados_extras.fcp_separado,false);
     const artifact = result.artifacts.find(a=>a.tipo==='antecipacao_parcial')!;
-    const sheet = await readSheetValues(artifact.bytes,'01-2026');
+    // O modelo RP-153 mantém o nome original da aba mensal.
+    const sheet = await readSheetValues(artifact.bytes,'JANEIRO');
     assert.equal(Number(sheet.cell('H4')),habilitado ? 15.88248 : 14.06);
   }
 });
