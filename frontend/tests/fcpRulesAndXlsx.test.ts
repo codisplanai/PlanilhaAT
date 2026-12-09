@@ -520,3 +520,36 @@ test('RED. e percentual seguem a redução efetiva em cada linha, inclusive FCP 
   assert.equal(readCell(main,'N4',shared).hasFormula,true);
   assert.equal(readCell(fcp,'N4',shared).hasFormula,true);
 });
+
+
+test('FCP cosmeticos: oito itens de exemplo e exclusoes legais', () => {
+  const context = buildContext();
+  context.regras_fcp = [
+    makeFcpRule(50, '33043', 0.02, { termos_inclusao: [], termos_exclusao: [] }),
+    makeFcpRule(51, '330491', 0.02, { termos_inclusao: ["maquiag*","maquilag*","po compacto","po facial","po translucido","po solto","blush"], termos_exclusao: ["talco*","polvilho*"] }),
+    makeFcpRule(52, '3304999', 0.02, { termos_inclusao: ["hidrat*","creme*","locao","serum","esfoli*","bronze*","maquiag*","maquilag*","gel facial","gel corporal","mascara facial","oleo corporal"], termos_exclusao: ["medicament*","medicinal","protetor solar","filtro solar","bloqueador solar","antissolar*","antisolar*","anti solar*","fotoprotetor*","assadura*","fps*","spf*"] }),
+    makeFcpRule(53, '33052', 0.02, { termos_inclusao: [], termos_exclusao: [] }),
+    makeFcpRule(54, '33059', 0.02, { termos_inclusao: ["tint*","tonaliz*","color*","mascara*","tratament*","creme*","ct","finaliz*","reparad*","leave in","oleo*","serum","ampola*","matiz*","ativador*"], termos_exclusao: ["condicionador*","condicionad*","cond","condic*"] }),
+    makeFcpRule(55, '2847', 0.02, { termos_inclusao: ["10 vol*","20 vol*","30 vol*","40 vol*","10v","20v","30v","40v","10vol*","20vol*","30vol*","40vol*"], termos_exclusao: ["medicinal","medicament*","hospitalar","industrial"] }),
+    makeFcpRule(56, '48182', 0.02, { termos_inclusao: ["desmaqui*","demaqui*","removedor de maquiagem"], termos_exclusao: [] }),
+  ];
+  for (const [ncm, descricao] of [
+    ['33059000', 'CT TRATAMENTO OLEO ARGAN'], ['33059000', 'CT OLEO COCO'],
+    ['33059000', 'CT QUERATINA'], ['33059000', 'TINT PRETO'],
+    ['33052000', 'GUANIDINA REGULAR'], ['33052000', 'GUANIDINA INFANTIL'],
+    ['33052000', 'GUANIDINA SUPER'], ['33043000', 'REMOV ESM ACETONA'],
+    ['28470000', 'AGUA OXIGENADA 20 VOL'], ['48182000', 'LENCO DESMAQUIANTE'],
+  ]) {
+    assert.equal(resolveFcp(context, makeItem({ ncm, descricao }))?.aliquota, 0.02, descricao);
+  }
+  for (const [ncm, descricao] of [
+    ['33059000', 'CREME CONDICIONADOR'], ['33049100', 'TALCO PERFUMADO'],
+    ['33049990', 'CREME PROTETOR SOLAR'], ['33049990', 'CREME PARA ASSADURA'],
+    ['33072010', 'DEO AERO'], ['34011190', 'SABONETE'], ['33051000', 'XAMPU COMUM'],
+    ['28470000', 'AGUA OXIGENADA 10 VOL MEDICINAL'], ['28470000', 'AGUA OXIGENADA 50 VOL'],
+    ['48182000', 'LENCO DE PAPEL'],
+  ]) {
+    assert.equal(resolveFcp(context, makeItem({ ncm, descricao })), null, descricao);
+  }
+  assert.equal(resolveFcp(context, makeItem({ ncm: '33059000', descricao: 'CT TRATAMENTO', descricaoConfiavel: false })), null);
+});

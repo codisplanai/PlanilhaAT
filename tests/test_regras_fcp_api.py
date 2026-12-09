@@ -339,3 +339,60 @@ def test_contexto_processamento_local_expoe_regras_fcp(client, db_session):
     assert len(item["excecoes"]) == 1
     assert item["excecoes"][0]["descricao_exata"] == "AGUA MINERAL NATURAL"
     assert item["excecoes"][0]["enquadrado"] is False
+
+
+
+def test_preset_cosmeticos_ba_idempotente_e_resolucao(client, db_session):
+    from app.services.rules_engine.aliquota_resolver import AliquotaResolver
+
+    perfil = _criar_perfil(db_session, "Perfil Cosmeticos")
+    url = f"{URL_FCP}/preset-cosmeticos-ba"
+    params = {"perfil_regras_id": perfil.id}
+    r = client.post(url, params=params)
+    assert r.status_code == 200, r.text
+    assert r.json() == dict(fcp_criadas=14, fcp_ignoradas=0, aliquotas_criadas=0, aliquotas_ignoradas=0)
+    assert client.post(url, params=params).json()["fcp_ignoradas"] == 14
+    resolver = AliquotaResolver(db_session)
+    for ncm, descricao in [
+        ("33059000", "CT TRATAMENTO OLEO ARGAN"),
+        ("33059000", "CT OLEO COCO"),
+        ("33059000", "CT QUERATINA"),
+        ("33059000", "TINT PRETO"),
+        ("33052000", "GUANIDINA REGULAR"),
+        ("33052000", "GUANIDINA INFANTIL"),
+        ("33052000", "GUANIDINA SUPER"),
+        ("33043000", "REMOV ESM ACETONA"),
+        ("28470000", "AGUA OXIGENADA 20 VOL"),
+        ("48182000", "LENCO DESMAQUIANTE"),
+    ]:
+        res = resolver.resolve_fcp(perfil.id, "BA", ncm, descricao=descricao)
+        assert res is not None, descricao
+        assert res.aliquota == Decimal("0.02")
+    for ncm, descricao in [
+        ("33059000", "CREME CONDICIONADOR"),
+        ("33059000", None),
+        ("33049100", "TALCO PERFUMADO"),
+        ("33049990", "CREME PROTETOR SOLAR"),
+        ("33049990", "CREME PARA ASSADURA"),
+        ("33072010", "DEO AERO"),
+        ("34011190", "SABONETE"),
+        ("33051000", "XAMPU COMUM"),
+        ("28470000", "AGUA OXIGENADA 10 VOL MEDICINAL"),
+        ("28470000", "AGUA OXIGENADA 50 VOL"),
+        ("48182000", "LENCO DE PAPEL"),
+    ]:
+        assert resolver.resolve_fcp(perfil.id, "BA", ncm, descricao=descricao) is None, descricao
+    assert client.post(f"{URL_FCP}/preset-bebidas-ba", params=params).json()["fcp_criadas"] == 8
+
+
+def test_preset_cosmeticos_preserva_regra_manual(client, db_session):
+    perfil = _criar_perfil(db_session, "Perfil Cosmeticos Manual")
+    regra = RegraFcpProduto(perfil_regras_id=perfil.id, uf="BA", ncm="33059000", aliquota=Decimal("0.03"))
+    db_session.add(regra)
+    db_session.commit()
+    r = client.post(f"{URL_FCP}/preset-cosmeticos-ba", params={"perfil_regras_id": perfil.id})
+    assert r.status_code == 200, r.text
+    assert r.json()["fcp_criadas"] == 13
+    assert r.json()["fcp_ignoradas"] == 1
+    db_session.refresh(regra)
+    assert regra.aliquota == Decimal("0.03")

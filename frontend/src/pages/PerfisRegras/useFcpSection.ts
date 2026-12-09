@@ -16,6 +16,8 @@ export function useFcpSection(perfilId?: number) {
   const [erro, setErro] = useState<string | null>(null);
   const [presetResultado, setPresetResultado] = useState<PresetBebidasBaResultado | null>(null);
 
+  const [presetTipo, setPresetTipo] = useState<'bebidas' | 'cosmeticos'>('bebidas');
+
   useEffect(() => {
     setErro(null);
     setPresetResultado(null);
@@ -87,6 +89,7 @@ export function useFcpSection(perfilId?: number) {
     mutationFn: (pid: number) => regrasFcpApi.carregarPresetBebidasBa(pid),
     onSuccess: (data) => {
       setErro(null);
+      setPresetTipo('bebidas');
       setPresetResultado(data);
       void queryClient.invalidateQueries({ queryKey: queryKeys.regrasFcp(perfilId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.regrasAliquotas(perfilId) });
@@ -94,7 +97,20 @@ export function useFcpSection(perfilId?: number) {
     onError: extrairErro,
   });
 
+  const carregarPresetCosmeticosBa = useMutation({
+    mutationFn: (pid: number) => regrasFcpApi.carregarPresetCosmeticosBa(pid),
+    onSuccess: (data) => {
+      setErro(null);
+      setPresetTipo('cosmeticos');
+      setPresetResultado(data);
+      invalidar();
+    },
+    onError: extrairErro,
+  });
+
   return {
+    carregarPresetCosmeticosBa,
+    presetTipo,
     regras,
     criarRegra,
     atualizarRegra,
