@@ -1135,3 +1135,38 @@ test('Art. 3-F XML mais SPED: preserva IPI, crédito de 7% e data de entrada', a
   const sheet = await readSheetValues(result.artifacts.find(a=>a.tipo==='antecipacao_parcial')!.bytes,'JANEIRO');
   assert.equal(Number(sheet.cell('H4')),15.88248);
 });
+
+
+test('NF 8598 Casa VIP: regra do alizar preserva AT, adesivo fica na parcial apesar de SPED 2403', async () => {
+  const context = buildFcpContext({simples: false, razaoSocial: 'CASA VIP COMERCIO DE PISOS E REVESTIMENTOS LTDA'});
+  context.regras_reclassificacao.push({
+    id: 159, perfil_regras_id: 1, ncm: '39252000', cfop_origem_sufixo: '102',
+    cfop_destino_sufixo: '403', termos_inclusao: ['ALIZARES DE POLIESTIRENO'],
+    termos_exclusao: [], excecoes: [], criado_em: '', atualizado_em: '',
+  });
+  context.mva_anexo.push({
+    ncm: '39252000', item: '8.18', cest: ['10.018.00'],
+    mva_ajustada: [{ caso: null, aliquotas: {'12': 60.5} }],
+  });
+  // Fixture anonimizada com NCMs, valores e divergência fiscal da NF 8598.
+  const key = chaveNfe('2601', 8598);
+  const xml = xmlNfeItens({numero: '8598', chave: key, dia: '13', itens: [
+    {ncm: '39252000', cest: '1001800', cfop: '6102', xProd: 'ALIZARES DE POLIESTIRENO P/ CONST. CIVIL', vProd: '1962.60'},
+    {ncm: '35061090', cest: '', cfop: '6102', xProd: 'ADESIVO TIPO COLA COLA SANTA LUZIA 400 GR (AS)', vProd: '1164.14'},
+  ]});
+  const sped = spedJaneiro([{numero: '8598', chave: key, dtDoc: '13012026', dtEntrada: '21012026',
+    itens: [['2403','1962,60'], ['2403','1164,14']]}]).replaceAll('|000|2403|','|060|2403|');
+  const result = await processFiscalLocally({
+    solicitacaoId: 'regressao-casa-vip-8598', periodoInicio: '2026-01-01', periodoFim: '2026-01-31', context,
+    input: {xmlFiles: [new File([xml], '8598.xml')], spedFiles: [new File([sped], 'sped.txt')]},
+    reviewPendingMva: true,
+  }, new Map(), loadTemplate);
+  const at = result.rowsByDestination.antecipacao_tributaria ?? [];
+  const parcial = result.rowsByDestination.antecipacao_parcial ?? [];
+  assert.equal(at.length, 1);
+  assert.equal(parcial.length, 1);
+  assert.equal(at[0].v_total, 1962.60);
+  assert.equal(parcial[0].v_total, 1164.14);
+  assert.equal(Math.round(Number(at[0].mva) * 10000), 6050);
+  assert.equal(result.artifacts.filter(a => ['antecipacao_parcial','antecipacao_tributaria'].includes(a.tipo)).length, 2);
+});
