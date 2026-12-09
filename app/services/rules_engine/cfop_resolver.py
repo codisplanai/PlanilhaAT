@@ -104,6 +104,10 @@ class CfopResolver:
         if regra_global is not None:
             return None if regra_global.destino == IGNORAR else regra_global.destino
 
+        # Venda de produção própria (101) é compra para comercialização do
+        # adquirente (102); regras explícitas 101 continuam prioritárias.
+        if sufixo == "101":
+            return self._resolve_destino_por_sufixo(perfil_regras_id, "102")
         return None
 
     @staticmethod
