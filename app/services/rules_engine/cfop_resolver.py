@@ -108,6 +108,9 @@ class CfopResolver:
         # adquirente (102); regras explícitas 101 continuam prioritárias.
         if sufixo == "101":
             return self._resolve_destino_por_sufixo(perfil_regras_id, "102")
+        # Venda de produção própria com ST (401) usa a rota de aquisição ST.
+        if sufixo == "401":
+            return self._resolve_destino_por_sufixo(perfil_regras_id, "403")
         return None
 
     @staticmethod
