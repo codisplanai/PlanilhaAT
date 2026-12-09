@@ -998,7 +998,7 @@ test('CT-e de carga ST homogênea com FCP herda alíquota base e mantém adicion
   assert.equal(fcp.v_total, 607);
 });
 
-test('coquetéis: CFOP de entrada e bonificação ST, MVA revisada e FCP do frete misto', async () => {
+test('coquetéis: CFOP XML e bonificação ST, MVA revisada e FCP do frete misto', async () => {
   const context = buildFcpContext({ simples: false, regrasFcp: [makeFcpRule(19, '2206', 0.02)] });
   context.regras_aliquotas.push({
     id: 19, perfil_regras_id: 1, uf: 'BA', ncm: '2206', aliquota: 0.25,
@@ -1013,7 +1013,8 @@ test('coquetéis: CFOP de entrada e bonificação ST, MVA revisada e FCP do fret
   const bonusKey = chaveNfe('2601', 352);
   const item = { ncm: '22060090', cest: '0299900', cfop: '6101', xProd: 'BEBIDA COQUETEL', pIcms: '7.00' };
   const sale = xmlNfeItens({ numero: '351', chave: saleKey, itens: [
-    { ...item, vProd: '100.00' }, { ...item, vProd: '700.00' }, { ...item, vProd: '200.00' },
+    // ST dos itens 2/3 comprovada pelo XML, não pela escrituração do cliente.
+    { ...item, vProd: '100.00' }, { ...item, cfop: '6403', vProd: '700.00' }, { ...item, cfop: '6403', vProd: '200.00' },
   ] });
   const bonus = xmlNfeItens({ numero: '352', chave: bonusKey, itens: [
     { ...item, cfop: '6910', vProd: '100.00' },
