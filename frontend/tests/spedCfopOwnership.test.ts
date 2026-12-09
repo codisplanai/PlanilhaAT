@@ -165,13 +165,48 @@ test('múltiplos arquivos SPED bloqueiam se um deles estiver fora do período da
 });
 
 
-test('NCM contábil divergente com valor único preserva CFOP e CST do C170 e NCM do XML', () => {
+test('NCM contábil divergente preserva CFOP e NCM XML e CST contábil para auditoria', () => {
   const spedNote = parseSped(spedText('2403','22089000'), 'sped09.txt').notes[0];
   spedNote.itens[0].cstIcms = '060';
   const xmlNote = parseNfeXml(xmlText('22060090','6101'), 'anon.xml');
   enrichSpedWithXml(spedNote, xmlNote);
-  assert.equal(spedNote.itens[0].cfop, '2403');
+  assert.equal(spedNote.itens[0].cfop, '6101');
   assert.equal(spedNote.itens[0].ncm, '22060090');
   assert.equal(spedNote.itens[0].cstSped, '060');
-  assert.equal(spedNote.rawMetadata.cfop_origem, 'sped_c170_por_item');
+  assert.equal(spedNote.rawMetadata.cfop_origem, 'xml_precedencia_fiscal');
+});
+
+test('Casa VIP 8598: XML 6102 não vira ST por SPED 2403, inclusive sem CEST', () => {
+  const spedNote = parseSped(spedText('2403','39252000'), 'sped07.txt').notes[0];
+  const xmlNote = parseNfeXml(xmlText('39252000','6102'), 'anon.xml');
+  const firstSped = { ...spedNote.itens[0], vItem: 1962.60, vTotal: 1962.60, cstIcms: '060' };
+  const firstXml = { ...xmlNote.itens[0], vItem: 1962.60, vTotal: 1962.60, cstIcms: '000', cest: '1001800' };
+  spedNote.itens = [firstSped, { ...firstSped, itemNumero: 2, ncm: '35061090', vItem: 1164.14, vTotal: 1164.14 }];
+  xmlNote.itens = [firstXml, { ...firstXml, itemNumero: 2, ncm: '35061090', vItem: 1164.14, vTotal: 1164.14, cest: '' }];
+  enrichSpedWithXml(spedNote, xmlNote);
+  assert.deepEqual(spedNote.itens.map(item => item.cfop), ['6102', '6102']);
+  assert.equal(spedNote.rawMetadata.cfop_origem, 'xml_precedencia_fiscal');
+});
+
+test('revenda ST do XML não vira parcial por SPED 2102', () => {
+  const spedNote = parseSped(spedText('2102'), 'sped09.txt').notes[0];
+  enrichSpedWithXml(spedNote, parseNfeXml(xmlText('84244100','6403'), 'anon.xml'));
+  assert.equal(spedNote.itens[0].cfop, '6403');
+});
+
+test('nota mista conserva ST/revenda XML e finalidade de uso/consumo SPED por item', () => {
+  const spedNote = parseSped(spedText('2403'), 'sped09.txt').notes[0];
+  const xmlNote = parseNfeXml(xmlText(), 'anon.xml');
+  spedNote.itens.push({ ...spedNote.itens[0], itemNumero: 2, cfop: '2556', ncm: '35061090' });
+  xmlNote.itens.push({ ...xmlNote.itens[0], itemNumero: 2, ncm: '35061090' });
+  enrichSpedWithXml(spedNote, xmlNote);
+  assert.deepEqual(spedNote.itens.map(item => item.cfop), ['6102', '2556']);
+  assert.equal(spedNote.rawMetadata.cfop_origem, 'xml_sped_finalidade_mista');
+});
+
+test('CFOP 2403 uniforme sem correspondência segura não altera XML 6102', () => {
+  const spedNote = parseSped(spedText('2403'), 'sped09.txt').notes[0];
+  spedNote.itens.push({ ...spedNote.itens[0], itemNumero: 2 });
+  enrichSpedWithXml(spedNote, parseNfeXml(xmlText(), 'anon.xml'));
+  assert.equal(spedNote.itens[0].cfop, '6102');
 });
