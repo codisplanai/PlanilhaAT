@@ -1170,3 +1170,17 @@ test('NF 8598 Casa VIP: regra do alizar preserva AT, adesivo fica na parcial ape
   assert.equal(Number(at[0].mva), 60.5);
   assert.equal(result.artifacts.filter(a => ['antecipacao_parcial','antecipacao_tributaria'].includes(a.tipo)).length, 2);
 });
+
+
+test('CFOP 6401 de produção própria com ST usa a rota tributária sem SPED', async () => {
+  const context = buildFcpContext({simples: false});
+  const xml = xmlNfeItens({numero: '6401', chave: chaveNfe('2601',6401), itens: [
+    {ncm:'22030000', cest:'0302103', cfop:'6401', xProd:'CERVEJA PILSEN', vProd:'100.00'},
+  ]});
+  const result = await processFiscalLocally({
+    solicitacaoId:'regressao-6401', periodoInicio:'2026-01-01', periodoFim:'2026-01-31', context,
+    input:{xmlFiles:[new File([xml],'6401.xml')]},
+  }, new Map(), loadTemplate);
+  assert.equal(result.notasProcessadas.length,1);
+  assert.ok(result.notasProcessadas[0].destino_planilha.startsWith('antecipacao_tributaria'));
+});
