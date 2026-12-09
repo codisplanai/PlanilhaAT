@@ -194,6 +194,9 @@ function routeBySuffix(context: LocalProcessingContext, suffix: string): string 
   // 101 é venda de produção própria do emitente; para o adquirente, é compra
   // para comercialização como 102. Regra explícita 101 (inclusive ignorar) prevalece.
   if (!profileRule && !globalRule && suffix === '101') return routeBySuffix(context, '102');
+  // 401 é saída de produção própria com ST; usa a rota 403 na ausência
+  // de regra explícita, sem depender da escrituração do destinatário.
+  if (!profileRule && !globalRule && suffix === '401') return routeBySuffix(context, '403');
   const destination = (profileRule ?? globalRule)?.destino;
   return !destination || destination === 'ignorar' ? null : destination;
 }
