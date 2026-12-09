@@ -363,6 +363,21 @@ def test_preset_cosmeticos_ba_idempotente_e_resolucao(client, db_session):
         ("33052000", "GUANIDINA SUPER"),
         ("33043000", "REMOV ESM ACETONA"),
         ("28470000", "AGUA OXIGENADA 20 VOL"),
+        ("33041000", "BATOM"),
+        ("33042010", "SOMBRA"),
+        ("33042090", "MAQUIAGEM OLHOS"),
+        ("33049100", "PO COMPACTO"),
+        ("33049910", "CREME NUTRITIVO"),
+        ("33049990", "LOCAO HIDRATANTE"),
+        ("33053000", "LAQUE"),
+        ("33073000", "SAIS PERFUMADOS PARA BANHO"),
+        ("33079000", "CERA DEPILATORIA"),
+        ("33079000", "PAPEL REVESTIDO DE COSMETICOS"),
+        ("33059000", "XAMPU COLORANTE"),
+        ("28470000", "AGUA OXIGENADA 10 V"),
+        ("28470000", "AGUA OXIGENADA 15 VOL"),
+        ("28470000", "AGUA OXIGENADA 25VOL"),
+        ("28470000", "AGUA OXIGENADA 40 V"),
         ("48182000", "LENCO DESMAQUIANTE"),
     ]:
         res = resolver.resolve_fcp(perfil.id, "BA", ncm, descricao=descricao)
@@ -380,6 +395,12 @@ def test_preset_cosmeticos_ba_idempotente_e_resolucao(client, db_session):
         ("28470000", "AGUA OXIGENADA 10 VOL MEDICINAL"),
         ("28470000", "AGUA OXIGENADA 50 VOL"),
         ("48182000", "LENCO DE PAPEL"),
+        ("28470000", "AGUA OXIGENADA 9 VOL"),
+        ("28470000", "AGUA OXIGENADA 41 VOL"),
+        ("33049100", "POLVILHO PERFUMADO"),
+        ("33059000", "CT CONDICIONADOR"),
+        ("33079000", "PREPARACAO NAO IDENTIFICADA"),
+        ("33049990", "CREME ANTI SOLAR"),
     ]:
         assert resolver.resolve_fcp(perfil.id, "BA", ncm, descricao=descricao) is None, descricao
     assert client.post(f"{URL_FCP}/preset-bebidas-ba", params=params).json()["fcp_criadas"] == 8

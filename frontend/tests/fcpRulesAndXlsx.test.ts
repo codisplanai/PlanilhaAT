@@ -526,11 +526,18 @@ test('FCP cosmeticos: oito itens de exemplo e exclusoes legais', () => {
   const context = buildContext();
   context.regras_fcp = [
     makeFcpRule(50, '33043', 0.02, { termos_inclusao: [], termos_exclusao: [] }),
+    makeFcpRule(60, '33041', 0.02),
+    makeFcpRule(61, '3304201', 0.02),
+    makeFcpRule(62, '3304209', 0.02),
+    makeFcpRule(63, '3304991', 0.02),
+    makeFcpRule(64, '33053', 0.02),
+    makeFcpRule(65, '33073', 0.02),
+    makeFcpRule(66, '33079', 0.02, { termos_inclusao: ["depilat*","cera depilat*","papel perfumado","papel impregnado","papel revestido","papeis perfumados","papeis impregnados","papeis revestidos","lenco perfumado","lenco demaqui*","lenco desmaqui*","algodao impregnado","pasta impregnada","ouate*","tecido impregnado","tecido revestido","tecido recoberto","feltro impregnado","feltro revestido","feltro recoberto","tecido perfumado","feltro perfumado"] }),
     makeFcpRule(51, '330491', 0.02, { termos_inclusao: ["maquiag*","maquilag*","po compacto","po facial","po translucido","po solto","blush"], termos_exclusao: ["talco*","polvilho*"] }),
     makeFcpRule(52, '3304999', 0.02, { termos_inclusao: ["hidrat*","creme*","locao","serum","esfoli*","bronze*","maquiag*","maquilag*","gel facial","gel corporal","mascara facial","oleo corporal"], termos_exclusao: ["medicament*","medicinal","protetor solar","filtro solar","bloqueador solar","antissolar*","antisolar*","anti solar*","fotoprotetor*","assadura*","fps*","spf*"] }),
     makeFcpRule(53, '33052', 0.02, { termos_inclusao: [], termos_exclusao: [] }),
     makeFcpRule(54, '33059', 0.02, { termos_inclusao: ["tint*","tonaliz*","color*","mascara*","tratament*","creme*","ct","finaliz*","reparad*","leave in","oleo*","serum","ampola*","matiz*","ativador*"], termos_exclusao: ["condicionador*","condicionad*","cond","condic*"] }),
-    makeFcpRule(55, '2847', 0.02, { termos_inclusao: ["10 vol*","20 vol*","30 vol*","40 vol*","10v","20v","30v","40v","10vol*","20vol*","30vol*","40vol*"], termos_exclusao: ["medicinal","medicament*","hospitalar","industrial"] }),
+    makeFcpRule(55, '2847', 0.02, { termos_inclusao: Array.from({ length: 31 }, (_, i) => i + 10).flatMap((v) => [`${v} vol*`, `${v} v`, `${v}v`, `${v}vol*`]), termos_exclusao: ["medicinal","medicament*","hospitalar","industrial"] }),
     makeFcpRule(56, '48182', 0.02, { termos_inclusao: ["desmaqui*","demaqui*","removedor de maquiagem"], termos_exclusao: [] }),
   ];
   for (const [ncm, descricao] of [
@@ -539,6 +546,21 @@ test('FCP cosmeticos: oito itens de exemplo e exclusoes legais', () => {
     ['33052000', 'GUANIDINA REGULAR'], ['33052000', 'GUANIDINA INFANTIL'],
     ['33052000', 'GUANIDINA SUPER'], ['33043000', 'REMOV ESM ACETONA'],
     ['28470000', 'AGUA OXIGENADA 20 VOL'], ['48182000', 'LENCO DESMAQUIANTE'],
+    ['33041000', 'BATOM'],
+    ['33042010', 'SOMBRA'],
+    ['33042090', 'MAQUIAGEM OLHOS'],
+    ['33049100', 'PO COMPACTO'],
+    ['33049910', 'CREME NUTRITIVO'],
+    ['33049990', 'LOCAO HIDRATANTE'],
+    ['33053000', 'LAQUE'],
+    ['33073000', 'SAIS PERFUMADOS PARA BANHO'],
+    ['33079000', 'CERA DEPILATORIA'],
+    ['33079000', 'PAPEL REVESTIDO DE COSMETICOS'],
+    ['33059000', 'XAMPU COLORANTE'],
+    ['28470000', 'AGUA OXIGENADA 10 V'],
+    ['28470000', 'AGUA OXIGENADA 15 VOL'],
+    ['28470000', 'AGUA OXIGENADA 25VOL'],
+    ['28470000', 'AGUA OXIGENADA 40 V'],
   ]) {
     assert.equal(resolveFcp(context, makeItem({ ncm, descricao }))?.aliquota, 0.02, descricao);
   }
@@ -548,6 +570,12 @@ test('FCP cosmeticos: oito itens de exemplo e exclusoes legais', () => {
     ['33072010', 'DEO AERO'], ['34011190', 'SABONETE'], ['33051000', 'XAMPU COMUM'],
     ['28470000', 'AGUA OXIGENADA 10 VOL MEDICINAL'], ['28470000', 'AGUA OXIGENADA 50 VOL'],
     ['48182000', 'LENCO DE PAPEL'],
+    ['28470000', 'AGUA OXIGENADA 9 VOL'],
+    ['28470000', 'AGUA OXIGENADA 41 VOL'],
+    ['33049100', 'POLVILHO PERFUMADO'],
+    ['33059000', 'CT CONDICIONADOR'],
+    ['33079000', 'PREPARACAO NAO IDENTIFICADA'],
+    ['33049990', 'CREME ANTI SOLAR'],
   ]) {
     assert.equal(resolveFcp(context, makeItem({ ncm, descricao })), null, descricao);
   }

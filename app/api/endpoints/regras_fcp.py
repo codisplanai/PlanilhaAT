@@ -108,8 +108,8 @@ PRESET_COSMETICOS_BA_FCP = (
     ("33053", "Laquês e fixadores capilares", [], []),
     ("33059", "Tinturas, máscaras e finalizadores capilares", ["tint*","tonaliz*","color*","mascara*","tratament*","creme*","ct","finaliz*","reparad*","leave in","oleo*","serum","ampola*","matiz*","ativador*"], ["condicionador*","condicionad*","cond","condic*"]),
     ("33073", "Preparações para banho", [], []),
-    ("33079", "Depilatórios e materiais impregnados de cosméticos", ["depilat*","cera depilat*","papel perfumado","papel impregnado","lenco perfumado","lenco demaqui*","lenco desmaqui*","algodao impregnado","tecido impregnado","feltro impregnado"], []),
-    ("2847", "Água oxigenada 10 a 40 volumes", ["10 vol*","20 vol*","30 vol*","40 vol*","10v","20v","30v","40v","10vol*","20vol*","30vol*","40vol*"], ["medicinal","medicament*","hospitalar","industrial"]),
+    ("33079", "Depilatórios e materiais impregnados de cosméticos", ["depilat*","cera depilat*","papel perfumado","papel impregnado","papel revestido","papeis perfumados","papeis impregnados","papeis revestidos","lenco perfumado","lenco demaqui*","lenco desmaqui*","algodao impregnado","pasta impregnada","ouate*","tecido impregnado","tecido revestido","tecido recoberto","feltro impregnado","feltro revestido","feltro recoberto","tecido perfumado","feltro perfumado"], []),
+    ("2847", "Água oxigenada 10 a 40 volumes", [termo for volume in range(10, 41) for termo in (f"{volume} vol*", f"{volume} v", f"{volume}v", f"{volume}vol*")], ["medicinal","medicament*","hospitalar","industrial"]),
     ("48182", "Lenços de desmaquiar", ["desmaqui*","demaqui*","removedor de maquiagem"], []),
 )
 
