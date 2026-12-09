@@ -152,20 +152,31 @@ def enrich_sped_with_xml(nf_sped: ExtractedNFData, nf_xml: ExtractedNFData) -> N
         sped_valid_cfops = {it.cfop for it in nf_sped.itens if it.cfop}
         uniform_cfop = next(iter(sped_valid_cfops)) if len(sped_valid_cfops) == 1 else None
         new_itens = []
+        sped_cfop_count = 0
         for it in nf_xml.itens:
             it_copy = it.copy(deep=True)
-            if safe_match:
-                sped_item = sped_by_item[it.item_numero]
-                it_copy.cfop = sped_item.cfop
+            sped_item = sped_by_item[it.item_numero] if safe_match else None
+            entry_cfop = re.sub(r"\D", "", (sped_item.cfop if sped_item else uniform_cfop) or "")
+            xml_cfop = re.sub(r"\D", "", it.cfop or "")
+            # SPED comprova finalidade de entrada, mas não altera a tributação da revenda.
+            use_sped = bool(re.fullmatch(r"[12]\d{3}", entry_cfop)) and (
+                is_cfop_uso_consumo_ativo(entry_cfop)
+                or (bool(re.fullmatch(r"[1256]\d{3}", xml_cfop)) and entry_cfop[-3:] == xml_cfop[-3:])
+            )
+            if use_sped:
+                it_copy.cfop = entry_cfop
+                sped_cfop_count += 1
+            if sped_item is not None:
                 it_copy.cst_sped = sped_item.cst_sped
-            elif uniform_cfop:
-                it_copy.cfop = uniform_cfop
             new_itens.append(it_copy)
 
-        nf_sped.raw_metadata["cfop_origem"] = (
-            "sped_c170_por_item" if safe_match else
-            "sped_cfop_uniforme" if uniform_cfop else "xml_sem_correspondencia_segura"
-        )
+        if sped_cfop_count == 0:
+            cfop_origin = "xml_precedencia_fiscal" if safe_match or uniform_cfop else "xml_sem_correspondencia_segura"
+        elif sped_cfop_count < len(new_itens):
+            cfop_origin = "xml_sped_finalidade_mista"
+        else:
+            cfop_origin = "sped_c170_por_item" if safe_match else "sped_cfop_uniforme"
+        nf_sped.raw_metadata["cfop_origem"] = cfop_origin
         nf_sped.itens = new_itens
         if (nf_xml.chave_acesso and nf_xml.chave_acesso == nf_sped.chave_acesso
                 and re.fullmatch(r"\d{44}", nf_xml.chave_acesso)):

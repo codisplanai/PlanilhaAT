@@ -104,20 +104,34 @@ export function enrichSpedWithXml(sped: ExtractedNote, xml: ExtractedNote): void
   const cfops = [...new Set(sped.itens.map((item) => item.cfop).filter(Boolean))];
   const uniformSpedCfop = cfops.length === 1 ? cfops[0] : null;
 
-  sped.itens = xml.itens.map((item) => ({
-    ...item,
-    cstSped: matchingSpedItems ? spedByItem.get(item.itemNumero)?.cstIcms : undefined,
-    cfop: (matchingSpedItems ? spedByItem.get(item.itemNumero)?.cfop : null)
-      || uniformSpedCfop
-      || item.cfop,
-  }));
+  // A escrituração não pode mudar o enquadramento de revenda do XML.
+  // O CFOP de entrada prevalece somente para finalidade de uso/consumo/ativo
+  // ou quando o sufixo é equivalente (sem alteração de roteamento).
+  let spedCfopCount = 0;
+  sped.itens = xml.itens.map((item) => {
+    const spedCfop = matchingSpedItems ? spedByItem.get(item.itemNumero)?.cfop : uniformSpedCfop;
+    const entryCfop = String(spedCfop ?? '').replace(/\D/g, '');
+    const xmlCfop = String(item.cfop ?? '').replace(/\D/g, '');
+    const useSped = /^[12]\d{3}$/.test(entryCfop) && (
+      isUsoConsumoAtivo(entryCfop)
+      || (/^[1256]\d{3}$/.test(xmlCfop) && entryCfop.slice(-3) === xmlCfop.slice(-3))
+    );
+    if (useSped) spedCfopCount++;
+    return {
+      ...item,
+      cstSped: matchingSpedItems ? spedByItem.get(item.itemNumero)?.cstIcms : undefined,
+      cfop: useSped ? entryCfop : item.cfop,
+    };
+  });
   // A origem contábil continua SPED; os itens agora vêm do XML conciliado.
   if (xml.chaveAcesso && xml.chaveAcesso === sped.chaveAcesso && /^\d{44}$/.test(xml.chaveAcesso)) {
     sped.rawMetadata.xml_itens_conciliados = true;
   }
-  sped.rawMetadata.cfop_origem = matchingSpedItems
-    ? 'sped_c170_por_item'
-    : uniformSpedCfop ? 'sped_cfop_uniforme' : 'xml_sem_correspondencia_segura';
+  sped.rawMetadata.cfop_origem = spedCfopCount === 0
+    ? (matchingSpedItems || uniformSpedCfop ? 'xml_precedencia_fiscal' : 'xml_sem_correspondencia_segura')
+    : spedCfopCount < xml.itens.length
+      ? 'xml_sped_finalidade_mista'
+      : matchingSpedItems ? 'sped_c170_por_item' : 'sped_cfop_uniforme';
   if (xml.vTotalNota > 0) sped.vTotalNota = xml.vTotalNota;
   if (xml.vBcNota > 0) sped.vBcNota = xml.vBcNota;
   if (xml.vIcmsNota > 0) sped.vIcmsNota = xml.vIcmsNota;

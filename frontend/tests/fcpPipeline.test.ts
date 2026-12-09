@@ -998,7 +998,7 @@ test('CT-e de carga ST homogênea com FCP herda alíquota base e mantém adicion
   assert.equal(fcp.v_total, 607);
 });
 
-test('coquetéis: CFOP de entrada e bonificação ST, MVA revisada e FCP do frete misto', async () => {
+test('coquetéis: CFOP XML e bonificação ST, MVA revisada e FCP do frete misto', async () => {
   const context = buildFcpContext({ simples: false, regrasFcp: [makeFcpRule(19, '2206', 0.02)] });
   context.regras_aliquotas.push({
     id: 19, perfil_regras_id: 1, uf: 'BA', ncm: '2206', aliquota: 0.25,
@@ -1013,7 +1013,8 @@ test('coquetéis: CFOP de entrada e bonificação ST, MVA revisada e FCP do fret
   const bonusKey = chaveNfe('2601', 352);
   const item = { ncm: '22060090', cest: '0299900', cfop: '6101', xProd: 'BEBIDA COQUETEL', pIcms: '7.00' };
   const sale = xmlNfeItens({ numero: '351', chave: saleKey, itens: [
-    { ...item, vProd: '100.00' }, { ...item, vProd: '700.00' }, { ...item, vProd: '200.00' },
+    // ST dos itens 2/3 comprovada pelo XML, não pela escrituração do cliente.
+    { ...item, vProd: '100.00' }, { ...item, cfop: '6403', vProd: '700.00' }, { ...item, cfop: '6403', vProd: '200.00' },
   ] });
   const bonus = xmlNfeItens({ numero: '352', chave: bonusKey, itens: [
     { ...item, cfop: '6910', vProd: '100.00' },
@@ -1133,4 +1134,53 @@ test('Art. 3-F XML mais SPED: preserva IPI, crédito de 7% e data de entrada', a
   assert.equal(Math.round(nota.valor_devido*100),104502);
   const sheet = await readSheetValues(result.artifacts.find(a=>a.tipo==='antecipacao_parcial')!.bytes,'JANEIRO');
   assert.equal(Number(sheet.cell('H4')),15.88248);
+});
+
+
+test('NF 8598 Casa VIP: regra do alizar preserva AT, adesivo fica na parcial apesar de SPED 2403', async () => {
+  const context = buildFcpContext({simples: false, razaoSocial: 'CASA VIP COMERCIO DE PISOS E REVESTIMENTOS LTDA'});
+  context.regras_reclassificacao.push({
+    id: 159, perfil_regras_id: 1, ncm: '39252000', cfop_origem_sufixo: '102',
+    cfop_destino_sufixo: '403', termos_inclusao: ['ALIZARES DE POLIESTIRENO'],
+    termos_exclusao: [], excecoes: [], criado_em: '', atualizado_em: '',
+  });
+  context.mva_anexo.push({
+    ncm: '39252000', item: '8.18', cest: ['10.018.00'],
+    mva_ajustada: [{ caso: null, aliquotas: {'12': 60.5} }],
+  });
+  // Fixture anonimizada com NCMs, valores e divergência fiscal da NF 8598.
+  const key = chaveNfe('2601', 8598);
+  const xml = xmlNfeItens({numero: '8598', chave: key, dia: '13', itens: [
+    {ncm: '39252000', cest: '1001800', cfop: '6102', xProd: 'ALIZARES DE POLIESTIRENO P/ CONST. CIVIL', vProd: '1962.60'},
+    {ncm: '35061090', cest: '', cfop: '6102', xProd: 'ADESIVO TIPO COLA COLA SANTA LUZIA 400 GR (AS)', vProd: '1164.14'},
+  ]});
+  const sped = spedJaneiro([{numero: '8598', chave: key, dtDoc: '13012026', dtEntrada: '21012026',
+    itens: [['2403','1962,60'], ['2403','1164,14']]}]).replaceAll('|000|2403|','|060|2403|');
+  const result = await processFiscalLocally({
+    solicitacaoId: 'regressao-casa-vip-8598', periodoInicio: '2026-01-01', periodoFim: '2026-01-31', context,
+    input: {xmlFiles: [new File([xml], '8598.xml')], spedFiles: [new File([sped], 'sped.txt')]},
+    reviewPendingMva: true,
+  }, new Map(), loadTemplate);
+  const at = result.rowsByDestination.antecipacao_tributaria ?? [];
+  const parcial = result.rowsByDestination.antecipacao_parcial ?? [];
+  assert.equal(at.length, 1);
+  assert.equal(parcial.length, 1);
+  assert.equal(at[0].v_total, 1962.60);
+  assert.equal(parcial[0].v_total, 1164.14);
+  assert.equal(Number(at[0].mva), 60.5);
+  assert.equal(result.artifacts.filter(a => ['antecipacao_parcial','antecipacao_tributaria'].includes(a.tipo)).length, 2);
+});
+
+
+test('CFOP 6401 de produção própria com ST usa a rota tributária sem SPED', async () => {
+  const context = buildFcpContext({simples: false});
+  const xml = xmlNfeItens({numero: '6401', chave: chaveNfe('2601',6401), itens: [
+    {ncm:'22030000', cest:'0302103', cfop:'6401', xProd:'CERVEJA PILSEN', vProd:'100.00'},
+  ]});
+  const result = await processFiscalLocally({
+    solicitacaoId:'regressao-6401', periodoInicio:'2026-01-01', periodoFim:'2026-01-31', context,
+    input:{xmlFiles:[new File([xml],'6401.xml')]},
+  }, new Map(), loadTemplate);
+  assert.equal(result.notasProcessadas.length,1);
+  assert.ok(result.notasProcessadas[0].destino_planilha.startsWith('antecipacao_tributaria'));
 });

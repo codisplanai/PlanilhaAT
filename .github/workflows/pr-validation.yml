@@ -150,6 +150,7 @@ jobs:
           tests/test_controle_imposto_pago_entrada.py
           tests/test_fcp_base_st_ipi.py
           tests/test_fcp_pipeline.py
+          tests/test_sped_cfop_finalidade.py
           tests/test_regras_fcp_api.py
           tests/test_fcp_resolver.py
           tests/test_beneficio_art3f.py
