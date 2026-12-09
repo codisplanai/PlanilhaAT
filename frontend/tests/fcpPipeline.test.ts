@@ -1167,6 +1167,6 @@ test('NF 8598 Casa VIP: regra do alizar preserva AT, adesivo fica na parcial ape
   assert.equal(parcial.length, 1);
   assert.equal(at[0].v_total, 1962.60);
   assert.equal(parcial[0].v_total, 1164.14);
-  assert.equal(Math.round(Number(at[0].mva) * 10000), 6050);
+  assert.equal(Number(at[0].mva), 60.5);
   assert.equal(result.artifacts.filter(a => ['antecipacao_parcial','antecipacao_tributaria'].includes(a.tipo)).length, 2);
 });
