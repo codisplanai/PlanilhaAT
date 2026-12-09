@@ -94,6 +94,26 @@ PRESET_BEBIDAS_BA_ALIQUOTAS = (
 )
 
 
+# IN SAT BA 05/2016, Anexo Único. Grupos mistos exigem descrição positiva.
+# Não cria exceções de alíquota base: o adicional não altera o ICMS base cadastrado.
+PRESET_COSMETICOS_BA_FCP = (
+    ("33041", "Maquiagem labial", [], []),
+    ("3304201", "Maquiagem para olhos", [], []),
+    ("3304209", "Outras maquiagens para olhos", [], []),
+    ("33043", "Manicure e pedicure", [], []),
+    ("330491", "Pós para maquiagem", ["maquiag*","maquilag*","po compacto","po facial","po translucido","po solto","blush"], ["talco*","polvilho*"]),
+    ("3304991", "Cremes de beleza, nutritivos, tônicos e esfoliantes", [], []),
+    ("3304999", "Produtos de beleza e cuidados da pele", ["hidrat*","creme*","locao","serum","esfoli*","bronze*","maquiag*","maquilag*","gel facial","gel corporal","mascara facial","oleo corporal"], ["medicament*","medicinal","protetor solar","filtro solar","bloqueador solar","antissolar*","antisolar*","anti solar*","fotoprotetor*","assadura*","fps*","spf*"]),
+    ("33052", "Alisantes e onduladores capilares", [], []),
+    ("33053", "Laquês e fixadores capilares", [], []),
+    ("33059", "Tinturas, máscaras e finalizadores capilares", ["tint*","tonaliz*","color*","mascara*","tratament*","creme*","ct","finaliz*","reparad*","leave in","oleo*","serum","ampola*","matiz*","ativador*"], ["condicionador*","condicionad*","cond","condic*"]),
+    ("33073", "Preparações para banho", [], []),
+    ("33079", "Depilatórios e materiais impregnados de cosméticos", ["depilat*","cera depilat*","papel perfumado","papel impregnado","papel revestido","papeis perfumados","papeis impregnados","papeis revestidos","lenco perfumado","lenco demaqui*","lenco desmaqui*","algodao impregnado","pasta impregnada","ouate*","tecido impregnado","tecido revestido","tecido recoberto","feltro impregnado","feltro revestido","feltro recoberto","tecido perfumado","feltro perfumado"], []),
+    ("2847", "Água oxigenada 10 a 40 volumes", [termo for volume in range(10, 41) for termo in (f"{volume} vol*", f"{volume} v", f"{volume}v", f"{volume}vol*")], ["medicinal","medicament*","hospitalar","industrial"]),
+    ("48182", "Lenços de desmaquiar", ["desmaqui*","demaqui*","removedor de maquiagem"], []),
+)
+
+
 def _chave_fcp(uf: str, ncm: str, termos_inclusao: Optional[Iterable[str]]) -> Tuple[str, str, Tuple[str, ...]]:
     return (uf.strip().upper(), ncm, tuple(sorted(normalizar_termos(list(termos_inclusao or [])))))
 
@@ -187,6 +207,38 @@ def aplicar_preset_bebidas_ba(perfil_regras_id: int, db: Session = Depends(get_d
         fcp_ignoradas=fcp_ignoradas,
         aliquotas_criadas=aliquotas_criadas,
         aliquotas_ignoradas=aliquotas_ignoradas,
+    )
+
+
+@router.post("/preset-cosmeticos-ba", response_model=PresetBebidasBaResultado)
+def aplicar_preset_cosmeticos_ba(perfil_regras_id: int, db: Session = Depends(get_db)):
+    get_by_id_or_404(db, PerfilRegras, perfil_regras_id, "Perfil de regras não encontrado.")
+    existentes = {
+        r.ncm for r in db.query(RegraFcpProduto).filter(
+            RegraFcpProduto.perfil_regras_id == perfil_regras_id,
+            RegraFcpProduto.uf == "BA",
+        ).all()
+    }
+    criadas = ignoradas = 0
+    for ncm, descricao, inclusao, exclusao in PRESET_COSMETICOS_BA_FCP:
+        # Preserve inclusive regras manuais mais amplas/específicas: revisão pelo analista.
+        if any(ncm.startswith(outro) or outro.startswith(ncm) for outro in existentes):
+            ignoradas += 1
+            continue
+        db.add(RegraFcpProduto(
+            perfil_regras_id=perfil_regras_id, uf="BA", ncm=ncm,
+            termos_inclusao=normalizar_termos(inclusao),
+            termos_exclusao=normalizar_termos(exclusao),
+            aliquota=Decimal("0.0200"), aplicar_com_termo_acordo=True,
+            descricao=f"FCP 2% — {descricao} (IN SAT BA 05/2016)",
+        ))
+        existentes.add(ncm)
+        criadas += 1
+    if criadas:
+        save_changes(db)
+    return PresetBebidasBaResultado(
+        fcp_criadas=criadas, fcp_ignoradas=ignoradas,
+        aliquotas_criadas=0, aliquotas_ignoradas=0,
     )
 
 

@@ -63,6 +63,8 @@ export const FcpSection: React.FC<Props> = ({ perfilId, open, onOpenChange }) =>
     criarExcecao,
     deletarExcecao,
     carregarPresetBebidasBa,
+    carregarPresetCosmeticosBa,
+    presetTipo,
     erro,
     setErro,
     presetResultado,
@@ -71,6 +73,7 @@ export const FcpSection: React.FC<Props> = ({ perfilId, open, onOpenChange }) =>
 
   const [modalRegraAberto, setModalRegraAberto] = useState(false);
   const [confirmPresetAberto, setConfirmPresetAberto] = useState(false);
+  const [confirmCosmeticosAberto, setConfirmCosmeticosAberto] = useState(false);
   const [regraEditando, setRegraEditando] = useState<RegraFcp | null>(null);
   const [regraDaExcecao, setRegraDaExcecao] = useState<RegraFcp | null>(null);
   const [regraParaExcluir, setRegraParaExcluir] = useState<RegraFcp | null>(null);
@@ -252,6 +255,14 @@ export const FcpSection: React.FC<Props> = ({ perfilId, open, onOpenChange }) =>
             </Button>
             <Button
               size="sm"
+              variant="outline"
+              onClick={() => { setErro(null); setConfirmCosmeticosAberto(true); }}
+              leftIcon={<Sparkles className="h-3.5 w-3.5 text-amber-600" />}
+            >
+              Carregar padrão Cosméticos BA (2%)
+            </Button>
+            <Button
+              size="sm"
               onClick={abrirModalCriacao}
               leftIcon={<Plus className="h-3.5 w-3.5" />}
             >
@@ -275,12 +286,16 @@ export const FcpSection: React.FC<Props> = ({ perfilId, open, onOpenChange }) =>
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                   <div className="space-y-0.5">
-                    <p className="font-semibold">Padrão Bebidas BA (2%) processado</p>
+                    <p className="font-semibold">Padrão {presetTipo === 'bebidas' ? 'Bebidas' : 'Cosméticos'} BA (2%) processado</p>
                     <p className="text-emerald-800">
                       Regras FCP: <strong>{presetResultado.fcp_criadas}</strong> criada(s),{' '}
-                      <strong>{presetResultado.fcp_ignoradas}</strong> já existente(s). Exceções de
-                      alíquota 25% (NCM): <strong>{presetResultado.aliquotas_criadas}</strong>{' '}
-                      criada(s), <strong>{presetResultado.aliquotas_ignoradas}</strong> já existente(s).
+                      <strong>{presetResultado.fcp_ignoradas}</strong> preservada(s).
+                      {presetTipo === 'bebidas' ? (
+                        <> Exceções de alíquota 25% (NCM): <strong>{presetResultado.aliquotas_criadas}</strong>{' '}
+                          criada(s), <strong>{presetResultado.aliquotas_ignoradas}</strong> já existente(s).</>
+                      ) : (
+                        <> Confira regras sobrepostas preservadas e produtos com descrições ambíguas; nenhuma alíquota base foi alterada.</>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -461,7 +476,7 @@ export const FcpSection: React.FC<Props> = ({ perfilId, open, onOpenChange }) =>
             <SectionEmpty
               icon={<Percent className="h-6 w-6" />}
               title="Nenhuma regra de FCP cadastrada"
-              hint="Cadastre regras manuais ou carregue o padrão Bebidas BA (2%) para apurar o FCP em aba separada na planilha."
+              hint="Cadastre regras manuais ou carregue os padrões de Bebidas e Cosméticos BA (2%)."
               action={
                 <Button
                   size="sm"
@@ -639,6 +654,20 @@ export const FcpSection: React.FC<Props> = ({ perfilId, open, onOpenChange }) =>
         cancelLabel="Cancelar"
         variant="primary"
         isLoading={carregarPresetBebidasBa.isPending}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmCosmeticosAberto}
+        onClose={() => setConfirmCosmeticosAberto(false)}
+        onConfirm={() => carregarPresetCosmeticosBa.mutate(perfilId, {
+          onSettled: () => setConfirmCosmeticosAberto(false),
+        })}
+        title="Carregar padrão Cosméticos BA (2%)"
+        message="Adiciona 14 grupos da IN SAT BA 05/2016, com filtros de descrição para NCMs mistos. Regras existentes ou sobrepostas serão preservadas. Confira descrições abreviadas, produtos ambíguos e exceções. Não altera alíquota base ou MVA."
+        confirmLabel="Carregar padrão"
+        cancelLabel="Cancelar"
+        variant="primary"
+        isLoading={carregarPresetCosmeticosBa.isPending}
       />
 
       <ConfirmDialog

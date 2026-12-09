@@ -31,4 +31,11 @@ export const regrasFcpApi = {
     );
     return data;
   },
+  carregarPresetCosmeticosBa: async (perfilRegrasId: number): Promise<PresetBebidasBaResultado> => {
+    const { data } = await apiClient.post<PresetBebidasBaResultado>(
+      '/regras-fcp/preset-cosmeticos-ba', null,
+      { params: { perfil_regras_id: perfilRegrasId } },
+    );
+    return data;
+  },
 };
