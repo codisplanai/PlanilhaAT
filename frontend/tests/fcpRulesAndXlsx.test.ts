@@ -492,7 +492,7 @@ test('datas geradas usam formato brasileiro explÃ­cito, mantendo serial e proteÃ
     for (const [ref, iso] of [['B4', '2026-11-09'], ['C4', '2026-11-04'], ['B5', '2026-11-16'], ['C5', '2026-11-13']]) {
       const cell = Array.from(doc.getElementsByTagNameNS(XML_NS, 'c')).find((c) => c.getAttribute('r') === ref)!;
       const style = xfs[Number(cell.getAttribute('s'))];
-      assert.equal(formats.find((fmt) => fmt.getAttribute('numFmtId') === style.getAttribute('numFmtId'))?.getAttribute('formatCode'), 'dd/mm/yyyy');
+      assert.equal(formats.find((fmt) => fmt.getAttribute('numFmtId') === style.getAttribute('numFmtId'))?.getAttribute('formatCode'), 'dd\\/mm\\/yyyy');
       assert.equal(style.getAttribute('applyNumberFormat'), '1');
       assert.equal(cell.getAttribute('t'), 'n');
       assert.equal(Number(getCellValue(cell, [])), (Date.parse(iso + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 86400000);

@@ -154,7 +154,7 @@ def test_datas_excel_formato_brasileiro_principal_e_fcp(tmp_path):
         for row_idx, values in enumerate(rows, start=4):
             for col, field in (("B", "data_entrada"), ("C", "data_emissao")):
                 cell = sheet[f"{col}{row_idx}"]
-                assert cell.number_format == "dd/mm/yyyy"
+                assert cell.number_format == r"dd\/mm\/yyyy"
                 assert cell.value.date() == values[field]
                 assert cell.protection.locked
             assert sheet[f"D{row_idx}"].value == f"=B{row_idx}+1"
@@ -188,3 +188,31 @@ def test_tributaria_reducao_indicador_em_mercadoria_frete_e_fcp(tmp_path):
     assert separate["N9"].value == "=SUM(N4:N8)"
     assert main.protection.sheet and separate.protection.sheet
     wb.close()
+
+
+def test_datas_textuais_normalizadas_sem_inverter_mes_e_dia(tmp_path):
+    template = tmp_path / "datas.xlsx"
+    output = tmp_path / "resultado.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws["C5"] = "=B5+1"
+    ws["D4"].number_format = "0.00"
+    wb.save(template)
+    wb.close()
+    rows = [
+        {"data_entrada": "06/04/2026", "data_emissao": "2026-04-05T23:00:00-03:00"},
+        {"data_entrada": "2026-04-22", "data_emissao": None},
+    ]
+    TemplateFiller.fill_template(
+        str(template), {"start_row": 4, "columns": {"data_entrada": "B", "data_emissao": "C"}},
+        rows, str(output),
+    )
+    result = openpyxl.load_workbook(output)
+    sheet = result.active
+    assert sheet["B4"].value.date() == date(2026, 4, 6)
+    assert sheet["C4"].value.date() == date(2026, 4, 5)
+    assert sheet["C5"].value == "=B5+1"
+    for address in ("B4", "C4", "B5", "C5"):
+        assert sheet[address].number_format == r"dd\/mm\/yyyy"
+    assert sheet["D4"].number_format == "0.00"
+    result.close()

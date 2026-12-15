@@ -53,17 +53,24 @@ function normalizeCfop(value: unknown): string {
   return digits(value).slice(-4);
 }
 
+// Uma data fiscal é civil. Não interprete DD/MM/AAAA pelo fuso ou idioma do navegador.
 export function parseDateString(value: string): string | null {
-  const raw = value.trim();
-  if (!raw) return null;
-  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const br = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
-  if (br) {
-    const year = br[3].length === 2 ? `20${br[3]}` : br[3];
-    return `${year}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
-  }
-  return null;
+  const raw = value.trim().replace(/[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/, '');
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  const br = raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/);
+  const date = iso ? raw : br
+    ? `${br[3].length === 2 ? '20' : ''}${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`
+    : '';
+  if (!date) return null;
+  const time = Date.parse(date + 'T00:00:00Z');
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date ? date : null;
+}
+
+export function excelDateOffset(entries: Map<string, Uint8Array>): number {
+  const raw = entries.get('xl/workbook.xml');
+  if (!raw) return 0;
+  const properties = parseXml(raw, 'workbook.xml').getElementsByTagNameNS(XML_NS, 'workbookPr')[0];
+  return /^(1|true)$/i.test(properties?.getAttribute('date1904') ?? '') ? 1462 : 0;
 }
 
 export function excelSerialToIso(value: number): string | null {
@@ -74,7 +81,8 @@ export function excelSerialToIso(value: number): string | null {
 }
 
 export function isoToExcelSerial(value: string): number {
-  const datePart = value.slice(0, 10);
+  const datePart = parseDateString(value);
+  if (!datePart) throw new Error('Data inválida na planilha. Confira o dia, o mês e o ano.');
   const time = Date.parse(`${datePart}T00:00:00Z`);
   return (time - Date.UTC(1899, 11, 30)) / 86400000;
 }
@@ -182,7 +190,7 @@ function rowsFromWorksheet(entries: Map<string, Uint8Array>, sheetPath: string):
 export type EntryField = 'numero' | 'data' | 'serie' | 'cnpj' | 'chave' | 'cfop';
 export type EntryColumns = Partial<Record<EntryField, string>>;
 export interface EntryMapping { sheet: string; row: number; columns: EntryColumns }
-export interface EntrySheetData { name: string; rows: Map<number, Map<string, string>> }
+export interface EntrySheetData { name: string; dateOffset?: number; rows: Map<number, Map<string, string>> }
 
 export class EntryMappingRequired extends Error {
   sheets: EntrySheetData[];
@@ -285,7 +293,7 @@ export function mappedEntryRecords(sheet: EntrySheetData, mapping: EntryMapping)
     if (!numeroNormalizado) continue;
     const raw = get('data');
     const serial = Number(raw);
-    const dataEntrada = parseDateString(raw) ?? (serial >= 1 && serial < 2958466 ? excelSerialToIso(Math.floor(serial)) : null);
+    const dataEntrada = parseDateString(raw) ?? (serial >= 1 && serial < 2958466 ? excelSerialToIso(Math.floor(serial) + (sheet.dateOffset ?? 0)) : null);
     records.push({
       numeroNormalizado,
       serieNormalizada: normalizeSeries(get('serie')),
@@ -312,12 +320,13 @@ export async function parseEntrySheet(buffer: ArrayBuffer, mapping?: EntryMappin
 
   const entries = isZip ? await readZip(buffer) : null;
   const sheets = entries ? workbookSheets(entries) : [{ name: 'Planilha', path: '' }];
+  const dateOffset = entries ? excelDateOffset(entries) : 0;
   const candidates: EntrySheetData[] = [];
   for (const sheet of sheets) {
     if (mapping && sheet.name !== mapping.sheet) continue;
     let data: EntrySheetData;
     try {
-      data = entries ? { name: sheet.name, rows: rowsFromWorksheet(entries, sheet.path) }
+      data = entries ? { name: sheet.name, dateOffset, rows: rowsFromWorksheet(entries, sheet.path) }
         : delimitedSheet(decodeUtf8OrWindows1252(bytes));
     } catch (error) {
       if (mapping) throw error;
@@ -481,7 +490,7 @@ function nextWorksheetFileName(entries: Map<string, Uint8Array>): string {
   return `sheet${candidate}.xml`;
 }
 
-function registerWorksheetRelationship(entries: Map<string, Uint8Array>, sheetFileName: string): string {
+function registerWorkbookRelationship(entries: Map<string, Uint8Array>, target: string, type: string): string {
   const relsPath = 'xl/_rels/workbook.xml.rels';
   const relsRaw = entries.get(relsPath);
   if (!relsRaw) throw new Error('XLSX inválido: xl/_rels/workbook.xml.rels ausente.');
@@ -491,6 +500,7 @@ function registerWorksheetRelationship(entries: Map<string, Uint8Array>, sheetFi
   let maxRid = 0;
   for (const rel of Array.from(relsDoc.documentElement.children)) {
     const id = rel.getAttribute('Id') ?? '';
+    if (id && rel.getAttribute('Type') === type && rel.getAttribute('Target') === target) return id;
     if (id) existingIds.add(id);
     const match = id.match(/^rId(\d+)$/);
     if (match) maxRid = Math.max(maxRid, Number.parseInt(match[1], 10));
@@ -502,14 +512,14 @@ function registerWorksheetRelationship(entries: Map<string, Uint8Array>, sheetFi
 
   const relEl = createXmlElement(relsDoc, PKG_REL_NS, 'Relationship');
   relEl.setAttribute('Id', nextRid);
-  relEl.setAttribute('Type', WORKSHEET_REL_TYPE);
-  relEl.setAttribute('Target', `worksheets/${sheetFileName}`);
+  relEl.setAttribute('Type', type);
+  relEl.setAttribute('Target', target);
   relsDoc.documentElement.appendChild(relEl);
   entries.set(relsPath, serializeXml(relsDoc));
   return nextRid;
 }
 
-function registerWorksheetContentType(entries: Map<string, Uint8Array>, sheetPath: string): void {
+function registerPartContentType(entries: Map<string, Uint8Array>, sheetPath: string, contentType: string): void {
   const contentTypesRaw = entries.get('[Content_Types].xml');
   if (!contentTypesRaw) return;
   const doc = parseXml(contentTypesRaw, '[Content_Types].xml');
@@ -521,7 +531,7 @@ function registerWorksheetContentType(entries: Map<string, Uint8Array>, sheetPat
 
   const overrideEl = createXmlElement(doc, CONTENT_TYPES_NS, 'Override');
   overrideEl.setAttribute('PartName', partName);
-  overrideEl.setAttribute('ContentType', WORKSHEET_CONTENT_TYPE);
+  overrideEl.setAttribute('ContentType', contentType);
   doc.documentElement.appendChild(overrideEl);
   entries.set('[Content_Types].xml', serializeXml(doc));
 }
@@ -568,19 +578,40 @@ function clearResidualRows(
 // Excel's built-in short date format (14) depends on the viewer's locale.
 export function createBrazilianDateFormatter(entries: Map<string, Uint8Array>): (cell: Element) => void {
   const raw = entries.get('xl/styles.xml');
-  // Minimal imported workbooks may not have a styles part; registered fiscal templates do.
-  if (!raw) return () => {};
-  const doc = parseXml(raw, 'styles.xml');
+  // Estilos são opcionais no XLSX. Crie e registre a parte se estiver ausente.
+  const doc = parseXml(raw ?? encode(`<styleSheet xmlns="${XML_NS}"><fonts count="1"><font/></fonts>
+    <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+    <borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0"/></cellStyleXfs>
+    <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`), 'styles.xml');
   const root = doc.documentElement;
-  const cellXfs = doc.getElementsByTagNameNS(XML_NS, 'cellXfs')[0];
-  if (!cellXfs) return () => {};
+  let cellXfs = doc.getElementsByTagNameNS(XML_NS, 'cellXfs')[0];
+  if (!cellXfs) {
+    cellXfs = createSpreadsheetElement(doc, 'cellXfs');
+    const next = Array.from(root.children).find((el) =>
+      ['cellStyles', 'dxfs', 'tableStyles', 'colors', 'extLst'].includes(el.localName));
+    if (next) root.insertBefore(cellXfs, next);
+    else root.appendChild(cellXfs);
+  }
+  const defaultOnly = !cellXfs.children.length;
+  if (defaultOnly) {
+    const base = createSpreadsheetElement(doc, 'xf');
+    base.setAttribute('numFmtId', '0');
+    cellXfs.appendChild(base);
+    cellXfs.setAttribute('count', '1');
+  }
+  if (!raw) {
+    registerWorkbookRelationship(entries, 'styles.xml', REL_NS + '/styles');
+    registerPartContentType(entries, 'xl/styles.xml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml');
+    entries.set('xl/styles.xml', serializeXml(doc));
+  }
   let numFmts = doc.getElementsByTagNameNS(XML_NS, 'numFmts')[0];
   if (!numFmts) {
     numFmts = createSpreadsheetElement(doc, 'numFmts');
     root.insertBefore(numFmts, root.children[0] ?? null);
   }
   const formats = Array.from(numFmts.getElementsByTagNameNS(XML_NS, 'numFmt'));
-  const code = 'dd/mm/yyyy';
+  // Barras literais mesmo quando o computador usa outro separador de data.
+  const code = 'dd\\/mm\\/yyyy';
   let formatId = formats.find((fmt) => fmt.getAttribute('formatCode') === code
     && Number(fmt.getAttribute('numFmtId')) >= 164)?.getAttribute('numFmtId');
   if (!formatId) {
@@ -600,7 +631,7 @@ export function createBrazilianDateFormatter(entries: Map<string, Uint8Array>): 
   const originalStyles = Array.from(cellXfs.getElementsByTagNameNS(XML_NS, 'xf'));
   const cache = new Map<string, string>();
   return (cell: Element) => {
-    const originalId = cell.getAttribute('s') ?? '0';
+    const originalId = defaultOnly ? '0' : cell.getAttribute('s') ?? '0';
     let styleId = cache.get(originalId);
     if (styleId === undefined) {
       const source = originalStyles[Number(originalId)];
@@ -623,6 +654,30 @@ export function createBrazilianDateFormatter(entries: Map<string, Uint8Array>): 
   };
 }
 
+export function writeFiscalDate(
+  doc: XMLDocument, cell: Element, value: string | number | null,
+  formatDate: (cell: Element) => void, dateOffset: number,
+): void {
+  if (cell.getElementsByTagNameNS(XML_NS, 'f')[0]) {
+    formatDate(cell);
+    return;
+  }
+  if (value == null || value === '') {
+    clearCellValue(cell);
+    cell.removeAttribute('t');
+    formatDate(cell);
+    return;
+  }
+  const serial = typeof value === 'number' ? Math.floor(value) : isoToExcelSerial(value) - dateOffset;
+  if (!Number.isFinite(serial)) throw new Error('Data inválida na planilha.');
+  clearCellValue(cell);
+  cell.setAttribute('t', 'n');
+  const v = createSpreadsheetElement(doc, 'v');
+  v.textContent = String(serial);
+  cell.appendChild(v);
+  formatDate(cell);
+}
+
 function fillWorksheetDoc(params: {
   doc: XMLDocument;
   sharedStrings: string[];
@@ -633,6 +688,7 @@ function fillWorksheetDoc(params: {
   columnsMapping: Record<string, string>;
   percentageFormat: string;
   formatDate: (cell: Element) => void;
+  dateOffset: number;
 }): void {
   const { doc, sharedStrings, rows, headerCell, header, startRow, columnsMapping, percentageFormat, formatDate } = params;
   const sheetData = doc.getElementsByTagNameNS(XML_NS, 'sheetData')[0];
@@ -656,6 +712,14 @@ function fillWorksheetDoc(params: {
     for (const [field, rawColumn] of Object.entries(columnsMapping)) {
       const column = rawColumn.toUpperCase();
       const value = sourceRecord[field] ?? (field === 'item_index' ? index + 1 : undefined);
+      if (field === 'data_entrada' || field === 'data_emissao') {
+        if (writtenColumns.has(column)) continue;
+        const cell = ensureCell(doc, row, cellRef(column, rowIndex));
+        const date = value == null ? null : typeof value === 'number' ? value : String(value);
+        writeFiscalDate(doc, cell, date, formatDate, params.dateOffset);
+        if (date != null && date !== '') writtenColumns.add(column);
+        continue;
+      }
       if (value == null) {
         if (field !== 'item_index' && !writtenColumns.has(column)) {
           const ref = cellRef(column, rowIndex);
@@ -671,9 +735,6 @@ function fillWorksheetDoc(params: {
       }
       const cell = ensureCell(doc, row, cellRef(column, rowIndex));
       writeCell(doc, cell, field, value, percentageFormat);
-      if ((field === 'data_emissao' || field === 'data_entrada') && typeof value === 'string' && value) {
-        formatDate(cell);
-      }
       writtenColumns.add(column);
     }
   });
@@ -756,14 +817,6 @@ function writeCell(doc: XMLDocument, cell: Element, field: string, value: unknow
     // Mantém a precisão da taxa sem alterar a formatação ou fórmulas do modelo.
     const scale = field === 'a_dst' ? 1000000 : 10000;
     normalized = Math.round((normalized * 100 + Number.EPSILON) * scale) / scale;
-  }
-
-  if ((field === 'data_emissao' || field === 'data_entrada') && typeof normalized === 'string' && normalized) {
-    cell.setAttribute('t', 'n');
-    const v = createSpreadsheetElement(doc, 'v');
-    v.textContent = String(isoToExcelSerial(normalized));
-    cell.appendChild(v);
-    return;
   }
 
   if (typeof normalized === 'number') {
@@ -936,6 +989,7 @@ export async function fillTemplateLocally(
 
   const sharedStrings = getSharedStrings(entries);
   const formatDate = createBrazilianDateFormatter(entries);
+  const dateOffset = excelDateOffset(entries);
   const mainDoc = parseXml(originalSheetBytes, selected.path);
   // Some registered layouts omit RED. from the mapping. Only infer it from an
   // actual matching header, never overwrite an occupied or unrelated column.
@@ -969,6 +1023,7 @@ export async function fillTemplateLocally(
     columnsMapping,
     percentageFormat,
     formatDate,
+    dateOffset,
   });
   entries.set(selected.path, serializeXml(mainDoc));
 
@@ -993,14 +1048,15 @@ export async function fillTemplateLocally(
       columnsMapping,
       percentageFormat,
       formatDate,
+      dateOffset,
     });
     entries.set(fcpSheetPath, serializeXml(fcpDoc));
 
     if (originalRelsBytes) {
       entries.set(`xl/worksheets/_rels/${fcpFileName}.rels`, originalRelsBytes);
     }
-    fcpRid = registerWorksheetRelationship(entries, fcpFileName);
-    registerWorksheetContentType(entries, fcpSheetPath);
+    fcpRid = registerWorkbookRelationship(entries, `worksheets/${fcpFileName}`, WORKSHEET_REL_TYPE);
+    registerPartContentType(entries, fcpSheetPath, WORKSHEET_CONTENT_TYPE);
   }
 
   const hasValidCompetence =

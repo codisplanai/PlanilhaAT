@@ -133,6 +133,17 @@ class TemplateFiller:
             for field_name, column_index in column_indices.items():
                 raw_value = row.get(field_name)
                 cell = worksheet.cell(row=current_row, column=column_index)
+                if field_name in {"data_entrada", "data_emissao"}:
+                    if column_index in written_cols:
+                        continue
+                    if cls._is_formula_cell(cell):
+                        cell.number_format = r"dd\/mm\/yyyy"
+                        continue
+                    cell.value = format_excel_value(field_name, raw_value, percentage_format)
+                    cell.number_format = r"dd\/mm\/yyyy"
+                    if cell.value is not None:
+                        written_cols.add(column_index)
+                    continue
                 if cls._is_formula_cell(cell):
                     if raw_value is None or field_name == "base_calculo":
                         continue
@@ -144,8 +155,6 @@ class TemplateFiller:
                         cell.value = None
                     continue
                 cell.value = format_excel_value(field_name, raw_value, percentage_format)
-                if field_name in {"data_entrada", "data_emissao"}:
-                    cell.number_format = "dd/mm/yyyy"
                 written_cols.add(column_index)
 
         clearable_columns = [
