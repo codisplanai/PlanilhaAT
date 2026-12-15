@@ -667,12 +667,19 @@ export function useNovaSolicitacaoPage() {
     const diagnostic = activeDiagnosticRef.current;
     await runGuardedProcessing(diagnostic,'O processamento não pôde ser retomado após confirmar as MVAs.',async()=>{
       if(memory&&selectedEmpresa){
-        await perfisApi.salvarMemoriaMva(selectedEmpresa.perfil_regras_id,{...memory,empresa_id:selectedEmpresa.id});
-        await queryClient.invalidateQueries({queryKey:queryKeys.perfis});
-        diagnostic?.event('info','validacao','Memória fiscal de MVA salva.',{quantidade:memory.regras.length,escopo:memory.escopo});
+        try {
+          await perfisApi.salvarMemoriaMva(selectedEmpresa.perfil_regras_id,{...memory,empresa_id:selectedEmpresa.id});
+          await queryClient.invalidateQueries({queryKey:queryKeys.perfis});
+          diagnostic?.event('info','validacao','Memória fiscal de MVA salva.',{quantidade:memory.regras.length,escopo:memory.escopo});
+        } catch {
+          const aviso='Não foi possível confirmar a gravação da memória de MVA. As decisões serão usadas nesta apuração.';
+          diagnostic?.event('warning','validacao',aviso);
+          setErrorMessage(aviso);
+        }
       }
       mvaDecisionsRef.current = {...mvaDecisionsRef.current,...decisoes};
       diagnostic?.event('info','validacao','Decisões de MVA recebidas.',{quantidadeDecisoes:Object.keys(decisoes).length});
+      setShowModalMva(false);
       await executeLocalProcessing(solicitacaoIdAtiva,bonusDecisionsRef.current,convenioDecisionsRef.current,diagnostic);
     });
   };
