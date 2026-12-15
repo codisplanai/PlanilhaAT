@@ -179,107 +179,123 @@ function rowsFromWorksheet(entries: Map<string, Uint8Array>, sheetPath: string):
   return result;
 }
 
-function findHeader(
-  rows: Map<number, Map<string, string>>,
-): { row: number; columns: Map<string, string> } {
-  const aliases: Record<string, string[]> = {
-    numero: [
-      'número nota', 'numero nota', 'nº nota', 'num nota', 'n. fiscal', 'nota fiscal',
-      'nº documento', 'numero documento', 'num documento', 'documento', 'nº doc', 'num doc',
-      'nf', 'nfe', 'nf-e', 'nr. nota', 'nr nota', 'nota',
-    ],
-    data: [
-      'dt.escritur.', 'dt.escritur', 'data escrituração', 'data escrituracao',
-      'data entrada', 'dt.entrada', 'dt entrada', 'data de entrada',
-      'data entrada/saída', 'data entrada/saida', 'dt. entrada/saída', 'dt entrada/saida',
-      'data movimento', 'data mov.', 'data mov', 'dt. movimento', 'dt movimento',
-      'data da entrada', 'data de lancamento', 'data lancamento', 'dt. lancamento', 'data',
-    ],
-    serie: ['série', 'serie', 'ser'],
-    cnpj: [
-      'terceiro', 'cnpj do emitente', 'cnpj emitente', 'cnpj/cpf', 'cpf/cnpj',
-      'cnpj', 'cpf', 'emitente', 'fornecedor', 'cnpj/cpf do emitente',
-    ],
-    chave: [
-      'chave da nota fiscal eletrônica', 'chave da nota fiscal eletronica',
-      'chave da nfe', 'chave nfe', 'chave de acesso', 'chave eletronica', 'chave eletrônica',
-      'chave de acesso nfe', 'chave nfe / cte', 'chave',
-    ],
-    cfop: ['cfop', 'c.f.o.p.', 'cód. fiscal', 'cod. fiscal', 'código fiscal', 'natureza da operação', 'natureza'],
-  };
+export type EntryField = 'numero' | 'data' | 'serie' | 'cnpj' | 'chave' | 'cfop';
+export type EntryColumns = Partial<Record<EntryField, string>>;
+export interface EntryMapping { sheet: string; row: number; columns: EntryColumns }
+export interface EntrySheetData { name: string; rows: Map<number, Map<string, string>> }
 
-  const normalize = (value: string) =>
-    value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-
-  for (const [rowIndex, values] of [...rows.entries()].filter(([index]) => index <= 16)) {
-    const columns = new Map<string, string>();
-    for (const [column, value] of values) {
-      const normalized = normalize(cleanCellText(value));
-      for (const [field, names] of Object.entries(aliases)) {
-        if (names.map(normalize).some((name) => normalized === name || (field === 'cfop' && normalized.includes('cfop')))) {
-          if (!columns.has(field)) columns.set(field, column);
-        }
-      }
-    }
-    if (columns.has('numero') && columns.has('data')) return { row: rowIndex, columns };
+export class EntryMappingRequired extends Error {
+  sheets: EntrySheetData[];
+  constructor(sheets: EntrySheetData[]) {
+    super('A planilha contábil precisa conter as colunas de número da nota e data de entrada/escrituração.');
+    this.sheets = sheets;
   }
-
-  throw new Error('A planilha contábil precisa conter as colunas de número da nota e data de entrada/escrituração.');
 }
 
-function parseDelimitedEntrySheet(text: string): EntrySheetRecord[] {
-  const lines = text.split(/\r?\n/);
-  const sample = lines.slice(0, 16);
-  let delimiter = '\t';
-  if (sample.some((line) => line.includes('\t'))) delimiter = '\t';
-  else if (sample.some((line) => line.includes(';'))) delimiter = ';';
-  else if (sample.some((line) => line.includes(','))) delimiter = ',';
+const aliases: Record<EntryField, string[]> = {
+  numero: [
+    'número nota', 'numero nota', 'nº nota', 'num nota', 'n. fiscal', 'nota fiscal',
+    'nº documento', 'numero documento', 'num documento', 'documento', 'nº doc', 'num doc',
+    'nf', 'nfe', 'nf-e', 'nr. nota', 'nr nota', 'nota',
+    'número da nota', 'número da nota fiscal', 'número nota fiscal', 'nº da nota', 'nº nota fiscal', 'nº da nota fiscal', 'nº da nf-e', 'nº da nf',
+    'número da nf', 'número nf', 'nº nf', 'nº nf-e', 'número da nf-e', 'número nf-e', 'nº do documento', 'número do documento', 'nro nota', 'nro nf',
+  ],
+  data: [
+    'dt.escritur.', 'dt.escritur', 'data escrituração', 'data escrituracao',
+    'data entrada', 'dt.entrada', 'dt entrada', 'data de entrada',
+    'data entrada/saída', 'data entrada/saida', 'dt. entrada/saída', 'dt entrada/saida',
+    'data movimento', 'data mov.', 'data mov', 'dt. movimento', 'dt movimento',
+    'data da entrada', 'data de lancamento', 'data lancamento', 'dt. lancamento', 'data',
+    'data de escrituração', 'dt escrituração', 'dt de entrada', 'dt entr', 'dt ent',
+    'data entrada/escrituração', 'data de entrada/escrituração', 'data de entrada/saída', 'dt e/s', 'dt ent/sai',
+  ],
+  serie: ['série', 'serie', 'ser'],
+  cnpj: [
+    'terceiro', 'cnpj do emitente', 'cnpj do fornecedor', 'cnpj fornecedor', 'cnpj/cpf fornecedor', 'cnpj emitente', 'cnpj/cpf', 'cpf/cnpj',
+    'cnpj', 'cpf', 'emitente', 'fornecedor', 'cnpj/cpf do emitente',
+  ],
+  chave: [
+    'chave da nota fiscal eletrônica', 'chave da nota fiscal eletronica',
+    'chave da nfe', 'chave de acesso da nf-e', 'chave de acesso nf-e', 'chave nfe', 'chave de acesso', 'chave eletronica', 'chave eletrônica',
+    'chave de acesso nfe', 'chave nfe / cte', 'chave',
+  ],
+  cfop: ['cfop', 'c.f.o.p.', 'cód. fiscal', 'cod. fiscal', 'código fiscal', 'natureza da operação', 'natureza'],
+};
 
-  const rows = new Map<number, Map<string, string>>();
-  lines.slice(0, 16).forEach((line, index) => {
+function headerToken(value: string): string {
+  return cleanCellText(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+const headerFields = new Map<string, EntryField>();
+for (const field of Object.keys(aliases) as EntryField[]) {
+  for (const alias of aliases[field]) headerFields.set(headerToken(alias), field);
+}
+
+export function suggestEntryColumns(values: Map<string, string>): EntryColumns {
+  const columns: EntryColumns = {};
+  for (const [column, value] of values) {
+    const token = headerToken(value);
+    const field = headerFields.get(token) ?? (token.includes('cfop') ? 'cfop' : undefined);
+    if (!field) continue;
+    // Se houver "Data" e "Data de entrada", use a coluna específica.
+    if (!columns[field] || (field === 'data' && headerToken(values.get(columns.data ?? '') ?? '') === 'data')) {
+      columns[field] = column;
+    }
+  }
+  return columns;
+}
+
+function delimitedSheet(text: string): EntrySheetData {
+  const lines = text.split(/\r?\n/);
+  const sample = lines.filter((line) => line.trim()).slice(0, 100);
+  const delimiter = ['\t', ';', ','].find((sep) => sample.some((line) => line.includes(sep))) ?? '\t';
+  const rows: EntrySheetData['rows'] = new Map();
+  lines.forEach((line, i) => {
     if (!line.trim()) return;
     const values = new Map<string, string>();
-    const cells = line.split(delimiter);
-    cells.forEach((val, colIdx) => {
-      values.set(String(colIdx), val);
+    line.split(delimiter).forEach((value, index) => {
+      let column = '';
+      for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+        column = String.fromCharCode(65 + (n - 1) % 26) + column;
+      }
+      values.set(column, cleanCellText(value));
     });
-    rows.set(index, values);
+    rows.set(i + 1, values);
   });
+  return { name: 'Planilha', rows };
+}
 
-  const header = findHeader(rows);
+export function mappedEntryRecords(sheet: EntrySheetData, mapping: EntryMapping): EntrySheetRecord[] {
+  const { row, columns } = mapping;
+  const header = sheet.rows.get(row);
+  const selected = Object.values(columns).filter(Boolean);
+  if (mapping.sheet !== sheet.name || !header || !columns.numero || !columns.data
+    || selected.some((col) => !header.has(col)) || new Set(selected).size !== selected.length) {
+    throw new Error('Escolha colunas distintas para o número da nota, a data de entrada e os demais campos.');
+  }
   const records: EntrySheetRecord[] = [];
-
-  for (let i = header.row + 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line || !line.trim()) continue;
-    const cells = line.split(delimiter);
-
-    const getCol = (field: string): string => {
-      const colStr = header.columns.get(field);
-      if (!colStr) return '';
-      const colIdx = Number.parseInt(colStr, 10);
-      return Number.isFinite(colIdx) && colIdx < cells.length ? cleanCellText(cells[colIdx]) : '';
-    };
-
-    const numero = getCol('numero');
-    if (!numero) continue;
-    const rawDate = getCol('data');
-    const dataEntrada = parseDateString(rawDate);
-
+  for (const [index, values] of sheet.rows) {
+    if (index <= row) continue;
+    const get = (field: EntryField) => cleanCellText(values.get(columns[field] ?? ''));
+    const numeroNormalizado = normalizeNumber(get('numero'));
+    if (!numeroNormalizado) continue;
+    const raw = get('data');
+    const serial = Number(raw);
+    const dataEntrada = parseDateString(raw) ?? (serial >= 1 && serial < 2958466 ? excelSerialToIso(Math.floor(serial)) : null);
     records.push({
-      numeroNormalizado: normalizeNumber(numero),
-      serieNormalizada: normalizeSeries(getCol('serie')),
-      cnpjEmitenteNormalizado: digits(getCol('cnpj')),
-      chaveAcessoNormalizada: digits(getCol('chave')),
+      numeroNormalizado,
+      serieNormalizada: normalizeSeries(get('serie')),
+      cnpjEmitenteNormalizado: digits(get('cnpj')),
+      chaveAcessoNormalizada: digits(get('chave')),
       dataEntrada,
-      cfopNormalizado: normalizeCfop(getCol('cfop')),
+      cfopNormalizado: normalizeCfop(get('cfop')),
     });
   }
-
   return records;
 }
 
-export async function parseEntrySheet(buffer: ArrayBuffer): Promise<EntrySheetRecord[]> {
+export async function parseEntrySheet(buffer: ArrayBuffer, mapping?: EntryMapping): Promise<EntrySheetRecord[]> {
   const bytes = new Uint8Array(buffer);
   const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
   const isBiff8 = bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
@@ -291,57 +307,34 @@ export async function parseEntrySheet(buffer: ArrayBuffer): Promise<EntrySheetRe
     );
   }
 
-  if (!isZip) {
-    const text = decodeUtf8OrWindows1252(bytes);
-    return parseDelimitedEntrySheet(text);
-  }
-
-  const entries = await readZip(buffer);
-  const sheets = workbookSheets(entries);
-  if (sheets.length === 0) throw new Error('A planilha auxiliar não contém abas legíveis.');
-
-  let header: { row: number; columns: Map<string, string> } | null = null;
-  let rows: Map<number, Map<string, string>> | null = null;
-
+  const entries = isZip ? await readZip(buffer) : null;
+  const sheets = entries ? workbookSheets(entries) : [{ name: 'Planilha', path: '' }];
+  const candidates: EntrySheetData[] = [];
   for (const sheet of sheets) {
+    if (mapping && sheet.name !== mapping.sheet) continue;
+    let data: EntrySheetData;
     try {
-      const candidateRows = rowsFromWorksheet(entries, sheet.path);
-      const candidateHeader = findHeader(candidateRows);
-      if (candidateHeader) {
-        header = candidateHeader;
-        rows = candidateRows;
-        break;
+      data = entries ? { name: sheet.name, rows: rowsFromWorksheet(entries, sheet.path) }
+        : delimitedSheet(decodeUtf8OrWindows1252(bytes));
+    } catch (error) {
+      if (mapping) throw error;
+      continue;
+    }
+    if (mapping) return mappedEntryRecords(data, mapping);
+    if (!data.rows.size) continue;
+    candidates.push(data);
+    let count = 0;
+    for (const [row, values] of data.rows) {
+      if (!values.size) continue;
+      if (++count > 100) break;
+      const columns = suggestEntryColumns(values);
+      if (columns.numero && columns.data) {
+        return mappedEntryRecords(data, { sheet: data.name, row, columns });
       }
-    } catch {
-      // Tenta próxima aba se esta não contiver o cabeçalho
     }
   }
-
-  if (!header || !rows) {
-    throw new Error('A planilha contábil precisa conter as colunas de número da nota e data de entrada/escrituração.');
-  }
-
-  const records: EntrySheetRecord[] = [];
-
-  for (const [rowIndex, values] of rows) {
-    if (rowIndex <= header.row) continue;
-    const numero = values.get(header.columns.get('numero') ?? '') ?? '';
-    if (!cleanCellText(numero)) continue;
-    const rawDate = values.get(header.columns.get('data') ?? '') ?? '';
-    const numericDate = Number(rawDate);
-    const dataEntrada = parseDateString(rawDate) || (Number.isFinite(numericDate) ? excelSerialToIso(numericDate) : null);
-
-    records.push({
-      numeroNormalizado: normalizeNumber(numero),
-      serieNormalizada: normalizeSeries(values.get(header.columns.get('serie') ?? '') ?? ''),
-      cnpjEmitenteNormalizado: digits(values.get(header.columns.get('cnpj') ?? '') ?? ''),
-      chaveAcessoNormalizada: digits(values.get(header.columns.get('chave') ?? '') ?? ''),
-      dataEntrada,
-      cfopNormalizado: normalizeCfop(values.get(header.columns.get('cfop') ?? '') ?? ''),
-    });
-  }
-
-  return records;
+  if (!candidates.length) throw new Error('A planilha auxiliar não contém abas legíveis com dados.');
+  throw new EntryMappingRequired(candidates);
 }
 
 export function worksheetForTemplate(
