@@ -11,6 +11,7 @@ import { ModalPendenciaCteNfe } from '../../components/ModalPendenciaCteNfe';
 import { ModalConfirmacaoUsoConsumo } from '../../components/ModalConfirmacaoUsoConsumo';
 import { ModalPendenciaMva } from '../../components/ModalPendenciaMva';
 import { ModalRevisaoArt3F } from '../../components/ModalRevisaoArt3F';
+import { FiscalInputReview } from './FiscalInputReview';
 import { CompanySelectionStep } from './CompanySelectionStep';
 import { PeriodSelectionStep } from './PeriodSelectionStep';
 import { FiscalFilesStep } from './FiscalFilesStep';
@@ -22,6 +23,7 @@ export const NovaSolicitacaoPage: React.FC = () => {
   const {
     currentStep,
     setCurrentStep,
+    inputReview, confirmInputReview, cancelInputReview,
     selectedEmpresa,
     setSelectedEmpresa,
     empresaSearch,
@@ -179,6 +181,16 @@ export const NovaSolicitacaoPage: React.FC = () => {
         )}
       </Card>
 
+      {inputReview && selectedEmpresa && (
+        <FiscalInputReview
+          review={inputReview}
+          company={selectedEmpresa.razao_social}
+          cnpj={selectedEmpresa.cnpj}
+          busy={isProcessing}
+          onCancel={cancelInputReview}
+          onConfirm={confirmInputReview}
+        />
+      )}
       <ModalPendenciaCteNfe
         isOpen={showModalCteNfe}
         onClose={cancelarModalCteNfe}

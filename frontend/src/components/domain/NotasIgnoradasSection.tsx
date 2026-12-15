@@ -28,7 +28,7 @@ export const NotasIgnoradasSection: React.FC<NotasIgnoradasSectionProps> = ({
         <div className="flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
           <span className="text-xs font-bold text-amber-950">
-            {notas.length} nota(s) fiscal(is) desconsiderada(s) (operações internas ou fora do período)
+            Notas desconsideradas ({notas.length})
           </span>
         </div>
       ) : (
@@ -38,10 +38,10 @@ export const NotasIgnoradasSection: React.FC<NotasIgnoradasSectionProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-bold text-amber-950 tracking-tight">
-              Aviso: {notas.length} nota(s) fiscal(is) desconsiderada(s)
+              Notas desconsideradas ({notas.length})
             </h3>
             <p className="text-xs text-amber-800/90 mt-0.5 leading-relaxed">
-              As notas fiscais abaixo foram desconsideradas automaticamente pela Camada de Sanidade e Regras Fiscais (operações internas com mesma UF do cliente ou datas fora do período). As notas válidas foram apuradas normalmente.
+              Confira o motivo de cada exclusão, inclusive as que você confirmou durante o processamento.
             </p>
           </div>
         </div>

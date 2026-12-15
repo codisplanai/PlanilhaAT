@@ -31,6 +31,8 @@ import {
   downloadLocalArtifacts,
   saveLocalArtifacts,
 } from '../../lib/localProcessing/artifactStore';
+import { EntryMappingRequired, type EntryMapping } from '../../lib/localProcessing/xlsx';
+import { RecipientReviewRequired } from '../../lib/localProcessing/preAnalysis';
 import { processFiscalLocally } from '../../lib/localProcessing/processor';
 import { matchesEmpresaSearch } from '../../lib/empresaFilter';
 import { getMonthPeriod } from '../../lib/periods';
@@ -143,6 +145,14 @@ export function useNovaSolicitacaoPage() {
   // Protege contra clique duplo: ``isProcessing`` só vale a partir do próximo
   // render e não impede duas chamadas disparadas no mesmo quadro.
   const processingGuardRef = useRef(false);
+  const [inputReview, setInputReview] = useState<EntryMappingRequired | RecipientReviewRequired | null>(null);
+  const mappingRef = useRef<EntryMapping | undefined>(undefined);
+  const approvedExclusionsRef = useRef(new Set<string>());
+  const resetInputReview = () => {
+    setInputReview(null);
+    mappingRef.current = undefined;
+    approvedExclusionsRef.current.clear();
+  };
   // Identifica a solicitação já criada para o mesmo contexto. Sem isso, cada
   // nova tentativa deixava uma solicitação "pendente" órfã no histórico.
   const pendingRequestRef = useRef<{
@@ -251,7 +261,9 @@ export function useNovaSolicitacaoPage() {
           xmlFiles: effectiveXmlFiles,
           spedFiles: files.spedFiles,
           entrySheet: files.planilhaEntradaFile,
+          entryMapping: mappingRef.current,
         },
+        approvedRecipientExclusions: approvedExclusionsRef.current,
         bonusDecisions,
         usoConsumoDecisions: usoConsumoDecisionsRef.current,
         convenio5291Decisions: convenio5291Decisions ?? convenioDecisionsRef.current,
@@ -380,6 +392,7 @@ export function useNovaSolicitacaoPage() {
     convenioDecisionsRef.current = undefined;
     setEmissoesSemXml(localResult.emissoesSemXml ?? '');
     setResultadoSolicitacao(persisted);
+    resetInputReview();
     if (artifactStorageFailed) {
       diagnostic?.finish('parcialmente_concluido', 'Processamento concluído parcialmente: resultado registrado sem arquivo disponível para download.');
     } else {
@@ -464,6 +477,18 @@ export function useNovaSolicitacaoPage() {
     try {
       await action();
     } catch (error) {
+      if (error instanceof EntryMappingRequired || error instanceof RecipientReviewRequired) {
+        if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';
+        if (error instanceof RecipientReviewRequired) {
+          diagnostic?.stage('validacao', 'Revisão de destinatários divergentes.', {
+            divergencias: error.issues.length, podeContinuar: error.canContinue,
+          });
+        } else {
+          diagnostic?.stage('leitura', 'Aguardando mapeamento das colunas da planilha contábil.');
+        }
+        setInputReview(error);
+        return;
+      }
       diagnostic?.error(diagnostic.attempt.currentStage, error, failureMessage);
       diagnostic?.finish('falhou', 'Tentativa encerrada com falha.');
       setErrorMessage(getErrorMessage(error));
@@ -482,6 +507,7 @@ export function useNovaSolicitacaoPage() {
       return;
     }
 
+    resetInputReview();
     setDownloadError(null);
     const diagnostic = createDiagnosticRecorder(
       diagnosticSessionRef.current,
@@ -626,12 +652,39 @@ export function useNovaSolicitacaoPage() {
     if (processingGuardRef.current) return;
     activeDiagnosticRef.current?.finish('cancelado', diagnosticMessage);
     clearModalState();
+    resetInputReview();
     bonusDecisionsRef.current = undefined;
     setIsProcessing(false);
     setSolicitacaoIdAtiva(null);
     // Nada foi apurado: manter o registro deixaria o histórico com uma
     // solicitação eternamente pendente para cada cancelamento.
     void discardPendingRequest();
+  };
+
+  const cancelInputReview = () => cancelDecisionModal(
+    'Revisão interrompida para corrigir os arquivos.', () => setCurrentStep(3),
+  );
+
+  const confirmInputReview = async (mapping?: EntryMapping) => {
+    if (!inputReview || !solicitacaoIdAtiva) return;
+    const diagnostic = activeDiagnosticRef.current;
+    if (inputReview instanceof RecipientReviewRequired) {
+      if (!inputReview.canContinue) return;
+      approvedExclusionsRef.current = new Set(inputReview.issues.map(({ id }) => id));
+      diagnostic?.stage('validacao', 'Exclusão de NF-e com destinatário divergente confirmada.', {
+        quantidade: inputReview.issues.length,
+      });
+    } else {
+      if (!mapping) return;
+      mappingRef.current = mapping;
+      diagnostic?.stage('leitura', 'Colunas da planilha confirmadas.', {
+        linha: mapping.row, colunas: mapping.columns,
+      });
+    }
+    setInputReview(null);
+    await runGuardedProcessing(diagnostic, 'Não foi possível retomar a apuração após a revisão.', async () => {
+      await executeLocalProcessing(solicitacaoIdAtiva, bonusDecisionsRef.current, convenioDecisionsRef.current, diagnostic);
+    });
   };
 
   const confirmarUsoConsumoEProcessar = async (decisoes: Record<string, boolean>) => {
@@ -749,6 +802,7 @@ export function useNovaSolicitacaoPage() {
   };
 
   const startNewRequest = () => {
+    resetInputReview();
     void discardPendingRequest();
     setEmissoesSemXml('');
     setResultadoSolicitacao(null);
@@ -813,6 +867,7 @@ export function useNovaSolicitacaoPage() {
     periodoFim,
     setPeriodoFim,
     ...files,
+    inputReview, confirmInputReview, cancelInputReview,
     isProcessing,
     resultadoSolicitacao,
     emissoesSemXml,
