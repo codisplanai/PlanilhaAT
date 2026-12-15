@@ -37,6 +37,7 @@ interface ReviewAndResultStepProps {
   planilhaEntradaFile: File | null;
   isProcessing: boolean;
   resultadoSolicitacao: Solicitacao | null;
+  emissoesSemXml?: string;
   hasLocalArtifact: (tipo: TipoPlanilha) => boolean;
   hasAnyLocalArtifact: boolean;
   errorMessage: string | null;
@@ -62,6 +63,7 @@ export const ReviewAndResultStep: React.FC<ReviewAndResultStepProps> = ({
   planilhaEntradaFile,
   isProcessing,
   resultadoSolicitacao,
+  emissoesSemXml,
   hasLocalArtifact,
   hasAnyLocalArtifact,
   errorMessage,
@@ -299,6 +301,16 @@ export const ReviewAndResultStep: React.FC<ReviewAndResultStepProps> = ({
             </div>
           );
         })()}
+
+        {resultadoSolicitacao.status === 'concluido' && hasAnyLocalArtifact && emissoesSemXml && (
+          <aside role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-sm text-amber-950">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+            <div>
+              <p><strong>Emissão:</strong> {emissoesSemXml} sem XML.</p>
+              <p className="mt-0.5 text-xs leading-relaxed">Para uma apuração mais completa, inclua os XMLs dessas notas ao reprocessar.</p>
+            </div>
+          </aside>
+        )}
 
         {/* Cards das planilhas geradas por destino */}
         {resultadoSolicitacao.saidas && resultadoSolicitacao.saidas.length > 0 && (

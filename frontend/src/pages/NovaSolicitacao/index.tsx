@@ -48,6 +48,7 @@ export const NovaSolicitacaoPage: React.FC = () => {
     clearFileError,
     isProcessing,
     resultadoSolicitacao,
+    emissoesSemXml,
     hasLocalArtifact,
     hasAnyLocalArtifact,
     errorMessage,
@@ -159,6 +160,7 @@ export const NovaSolicitacaoPage: React.FC = () => {
             planilhaEntradaFile={planilhaEntradaFile}
             isProcessing={isProcessing}
             resultadoSolicitacao={resultadoSolicitacao}
+            emissoesSemXml={emissoesSemXml}
             hasLocalArtifact={hasLocalArtifact}
             hasAnyLocalArtifact={hasAnyLocalArtifact}
             errorMessage={errorMessage}

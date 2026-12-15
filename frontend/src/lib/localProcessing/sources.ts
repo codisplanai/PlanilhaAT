@@ -51,6 +51,7 @@ function cloneNote(note: ExtractedNote): ExtractedNote {
 }
 
 export function enrichSpedWithXml(sped: ExtractedNote, xml: ExtractedNote): void {
+  sped.rawMetadata.xml_conciliado = true;
   if (!sped.chaveAcesso && xml.chaveAcesso) sped.chaveAcesso = xml.chaveAcesso;
   if (Object.prototype.hasOwnProperty.call(xml.rawMetadata, 'icms_st_xml')) {
     sped.rawMetadata.icms_st_xml = xml.rawMetadata.icms_st_xml;
