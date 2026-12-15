@@ -42,14 +42,12 @@ export function ModalConfirmacaoUsoConsumo({ notas, xmlFiles, onClose, onConfirm
       </div>} title="Confirmar uso e consumo"
     subtitle="Confirme a destinação dos itens identificados.">
     <div className="space-y-2 text-slate-800">
-      <div className="space-y-2">
     <ReviewTools count={remaining} only={only} onFilter={setOnly}/>
         {notas.length > 1 && remaining > 0 && <div className="flex flex-wrap items-center gap-2 pt-1">
           <span className="mr-auto text-xs text-slate-600">Aplicar às pendentes</span>
           <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={() => chooseAll(true)}>Enviar ao DIFAL</Button>
           <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={() => chooseAll(false)}>Manter originais</Button>
         </div>}
-      </div>
       <div className="space-y-2">
         {notas.filter(note=>!only || typeof decisions[note.key] !== "boolean").map(note => {
           const total = note.quantidadeItensNota ?? note.quantidadeItens;

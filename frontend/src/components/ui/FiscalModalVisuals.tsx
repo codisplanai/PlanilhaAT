@@ -9,10 +9,10 @@ const tones: Record<FiscalTone, {base:string; selected:string}> = {
   neutral: {base:'bg-slate-100 hover:bg-slate-200 border-slate-400 text-slate-900',selected:'bg-slate-800 border-slate-300 ring-2 ring-slate-800 text-white'},
 };
 export function fiscalChoice(tone: FiscalTone, selected: boolean) {
-  return 'flex min-w-0 items-center justify-center flex-wrap gap-1 rounded-md border px-2 py-1.5 min-h-9 text-xs text-center transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60 '+
+  return 'flex min-w-0 items-center justify-center flex-wrap gap-1 rounded-md border px-2 py-1.5 min-h-10 sm:min-h-9 text-sm sm:text-xs text-center transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60 '+
     (selected ? tones[tone].selected+' text-white' : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100');
 }
-export const fiscalConfirm = 'min-h-9 bg-[#047857] hover:bg-[#065F46] text-white disabled:bg-slate-200 disabled:text-slate-600 disabled:opacity-100';
+export const fiscalConfirm = 'min-h-10 sm:min-h-9 bg-[#047857] hover:bg-[#065F46] text-white disabled:bg-slate-200 disabled:text-slate-600 disabled:opacity-100';
 export const fiscalBlue = 'min-h-9 bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-transparent';
 export const fiscalWarning = 'min-h-9 bg-[#92400E] hover:bg-[#78350F] text-white border-transparent';
 export function FiscalProgress({done,total,label='Progresso da revisão'}:{done:number;total:number;label?:string}) {
@@ -25,11 +25,11 @@ export function FiscalMetric({label,children}:{label:string;children:ReactNode})
 export function ReviewTools({count, only, onFilter}: {
   count:number; only:boolean; onFilter:(value:boolean)=>void;
 }) {
-  return <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-700">
-    <label className="flex items-center gap-1 py-2">
-      <input type="checkbox" checked={only} onChange={e=>onFilter(e.target.checked)}/> Só pendentes ({count})
+  return <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800">
+    <label className="flex items-center gap-2 min-h-9 cursor-pointer">
+      <input type="checkbox" className="size-4 accent-blue-700" checked={only} onChange={e=>onFilter(e.target.checked)}/> Só pendentes ({count})
     </label>
-    {count > 0 && <button type="button" className="rounded-md border border-blue-200 bg-white px-2 py-1.5 text-blue-800"
+    {count > 0 && <button type="button" className="min-h-9 rounded-md border border-blue-200 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-600 bg-white px-2 py-1.5 text-blue-800"
       onClick={e=>{
         const root = e.currentTarget.closest('[role="dialog"]');
         const rows = Array.from(root?.querySelectorAll<HTMLElement>('[data-review-pending="true"]') ?? []);
@@ -39,8 +39,11 @@ export function ReviewTools({count, only, onFilter}: {
         if (!next) return;
         next.dataset.cursor='true';
         next.querySelector<HTMLButtonElement>('button[aria-expanded="false"][data-open-review]')?.click();
-        next.focus({preventScroll:true});
-        next.scrollIntoView({block:'center'});
+        requestAnimationFrame(()=>{
+          const target = next.querySelector<HTMLElement>('[data-open-review],button[aria-pressed]:not(:disabled)') ?? next;
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'center'});
+        });
       }}>Próxima pendência</button>}
     {only && count===0 && <span className="text-emerald-800">Revisão concluída. Desmarque o filtro para conferir.</span>}
   </div>;

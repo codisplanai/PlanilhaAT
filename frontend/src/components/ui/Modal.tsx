@@ -208,7 +208,7 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
           {fiscalHeader?.progress && <div className="pt-1">{fiscalHeader.progress}</div>}
         </div>
-        <div className={fiscalHeader ? "p-2 sm:p-3 bg-slate-50 overflow-y-auto min-h-0 flex-1" : "p-5 sm:p-6 overflow-y-auto flex-1"}>{children}</div>
+        <div className={fiscalHeader ? "p-2 sm:p-3 bg-slate-50 scroll-pt-24 overflow-y-auto [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-blue-600 [&_summary]:focus-visible:ring-2 [&_summary]:focus-visible:ring-blue-600 [&_summary]:cursor-pointer [&_input[type=checkbox]]:size-4 [&_input[type=checkbox]]:accent-blue-700 min-h-0 flex-1" : "p-5 sm:p-6 overflow-y-auto flex-1"}>{children}</div>
         {footer && <div className="shrink-0 border-t border-slate-300 bg-white px-3 sm:px-5 py-2 max-h-[40dvh] overflow-y-auto">{footer}</div>}
       </div>
     </div>,

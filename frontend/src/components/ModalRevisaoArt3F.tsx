@@ -56,12 +56,12 @@ export function ModalRevisaoArt3F({itens, xmlFiles, onClose, onConfirm, isProces
             <button type="button" aria-pressed={decisoes[item.key] === 'aplicar'} disabled={isProcessing}
               className={fiscalChoice('amber', decisoes[item.key] === 'aplicar')}
               onClick={() => setDecisoes(prev => ({...prev, [item.key]:'aplicar'}))}>
-              <strong>Bebida elegível · revenda sem ST</strong>
+              <strong>{decisoes[item.key] === 'aplicar' && '✓ '}Bebida elegível · revenda sem ST</strong>
             </button>
             <button type="button" aria-pressed={decisoes[item.key] === 'normal'} disabled={isProcessing}
               className={fiscalChoice('neutral', decisoes[item.key] === 'normal')}
               onClick={() => setDecisoes(prev => ({...prev, [item.key]:'normal'}))}>
-              <strong>Não elegível · manter regra original</strong>
+              <strong>{decisoes[item.key] === 'normal' && '✓ '}Não elegível · manter regra original</strong>
             </button>
           </div>
         </> : <p className="text-sm font-medium text-slate-700">Pendência impeditiva. Cancele e corrija os documentos, classificação ou configurações antes de retomar.</p>}

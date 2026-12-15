@@ -28,7 +28,7 @@ const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 p-2 disabled:
 function DecisionFields({draft, update, disabled}: {draft: Draft; update:(patch:Partial<Draft>)=>void; disabled:boolean}) {
   return <div className="flex flex-wrap items-center gap-2">
     <label className="flex items-center gap-2 text-xs font-semibold">MVA (%)
-      <input className={'w-28 min-h-9 rounded-md px-2 border text-sm font-bold tabular-nums border-blue-500 focus:ring-2 focus:ring-blue-300'} aria-invalid={!draft.defer && !!draft.value && !validMvaDecision(decision(draft))} inputMode="decimal" placeholder="Ex.: 64,39" value={draft.value} disabled={draft.defer||disabled} onChange={e=>update({value:e.target.value})}/>
+      <input className={'w-28 min-h-9 rounded-md px-2 border text-base sm:text-sm font-bold tabular-nums border-blue-500 focus:ring-2 focus:ring-blue-300'} aria-invalid={!draft.defer && !!draft.value && !validMvaDecision(decision(draft))} inputMode="decimal" placeholder="Ex.: 64,39" value={draft.value} disabled={draft.defer||disabled} onChange={e=>update({value:e.target.value})}/>
     </label>
     {!draft.defer && !!draft.value && !validMvaDecision(decision(draft)) && <span role="alert" className="text-xs text-red-800">Informe de 0 a 10.000% sem separador de milhar.</span>}
     <label className="flex items-start gap-2 text-sm font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-950 px-2 py-1.5"><input className="mt-1" type="checkbox" checked={draft.defer} disabled={disabled} onChange={e=>update({defer:e.target.checked})}/> Adiar (fora da apuração)</label>
@@ -71,10 +71,8 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
         }}>Confirmar e continuar</Button>
       </div></div>}>
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
         <ReviewTools count={pendencias.length-ready} only={only} onFilter={value=>{setEditing('');setOnly(value);}}/>
-        <span className="text-xs text-slate-600">Confira os produtos antes de aplicar em lote.</span>
-      </div>
+        <p className="text-xs text-slate-700">Em lote, confira a seleção e clique em Aplicar. Valores individuais são usados diretamente.</p>
       <div className="space-y-2">
       {groups.map((group,groupIndex)=>{
         const first=group.items[0];
@@ -98,9 +96,9 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
           setBatchDrafts(prev=>({...prev,[group.key]:empty}));
         };
         return <section tabIndex={-1} data-review-pending={pending.length>0} key={group.key} className="rounded-xl border border-slate-300 bg-white text-sm overflow-hidden">
-          <button type="button" data-open-review="true" aria-expanded={expanded} onClick={()=>setOpenGroups(prev=>({...prev,[group.key]:!expanded}))} className="w-full flex flex-wrap items-center justify-between gap-2 bg-slate-100 p-2 text-left">
+          <button type="button" data-open-review="true" aria-label={(expanded?"Recolher":"Expandir")+" NCM "+first.ncm+" · "+(group.family||first.descricao)+" · "+count+" de "+group.items.length+" revisados"} aria-expanded={expanded} onClick={()=>setOpenGroups(prev=>({...prev,[group.key]:!expanded}))} className="w-full flex flex-wrap items-center justify-between gap-2 bg-slate-100 p-2 text-left">
             <div className="min-w-0">
-              <p className="text-sm font-bold text-slate-900">NCM {first.ncm} · {group.family||first.descricao}</p>
+              <p className="text-sm font-bold text-slate-900 break-words">NCM {first.ncm} · {group.family||first.descricao}</p>
               <p className="text-xs text-slate-600">MVA {first.column??'indefinida'} · Origem {rate(first.aOri)} · Destino {rate(first.aDst)}</p>
             </div>
             <span className={count===group.items.length?'text-sm text-emerald-700':'text-sm text-slate-600'}>{values.length===1 ? values[0]+" · " : values.length>1 ? "MVAs diferentes · " : ""}{count}/{group.items.length} revisados · {expanded?'Recolher':'Expandir'}</span>
@@ -111,7 +109,7 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
             {/PMPF|preço sugerido/i.test(first.motivo)&&<p className="text-xs text-amber-800">Para PMPF ou preço sugerido, mantenha pendente se não houver MVA aplicável.</p>}
             {batch && (pending.length>0 || selected.length>0) && <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-2 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold">{selected.length ? selected.length+' selecionado(s)' : 'Selecione itens para aplicar em lote'}</p>
+                <p className="text-xs font-semibold" role="status">{selected.length ? selected.length+' selecionado(s)' : 'Selecione itens para aplicar em lote'}</p>
                 <div className="flex gap-2">
                   <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={()=>{selectGroup(group.items,false);selectGroup(pending,true);}}>Só não revisados</Button>
                   <Button type="button" size="sm" variant="outline" disabled={isProcessing} onClick={()=>selectGroup(group.items,false)}>Limpar</Button>
@@ -130,20 +128,21 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
             {group.items.filter(p=>!only || !doneItem(p) || p.key===editing).map(p=>{
               const d=drafts[p.key]??empty;
               const done=validMvaDecision(decision(d));
-              return <article key={p.key} className="rounded-lg border border-slate-300 bg-white p-2 space-y-1">
+              return <article key={p.key} className={"rounded-md border bg-white p-2 space-y-1 "+(done?"border-slate-200":"border-amber-300")}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex items-center gap-2 font-semibold text-sm">
-                    {batch&&<input type="checkbox" checked={isSelected(p)} disabled={isProcessing} onChange={e=>setSelections(prev=>({...prev,[p.key]:e.target.checked}))}/>}
+                    {batch&&<input type="checkbox" checked={isSelected(p) && (!only || !done)} disabled={isProcessing || (only && done)} onChange={e=>setSelections(prev=>({...prev,[p.key]:e.target.checked}))}/>}
                     NF-e {p.numeroNota} · item {p.itemNumero}
                   </label>
-                  <DanfeButton chaveAcesso={p.chaveAcesso} numeroNota={p.numeroNota} xmlFiles={xmlFiles}/>
+                  <span className="min-w-0 flex-auto basis-40 break-words text-sm text-slate-800">{p.descricao}</span>
                 </div>
-                <p className="text-sm font-bold text-slate-900">{p.descricao}</p>
-                <details className="text-xs text-slate-600"><summary className="cursor-pointer">Detalhes da nota</summary><p className="break-all mt-1">{p.chaveAcesso}</p></details>
-                {done&&<p className={'text-sm '+(d.defer?'text-amber-800':'text-emerald-700')}>{d.defer?'Adiado · fora da apuração':('MVA '+d.value+'%')}{d.reason?' · '+d.reason:''}</p>}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <details className="text-xs text-slate-600"><summary className="cursor-pointer" className="py-2 text-blue-800">Chave e DANFE</summary><DanfeButton chaveAcesso={p.chaveAcesso} numeroNota={p.numeroNota} xmlFiles={xmlFiles}/><p className="break-all mt-1">{p.chaveAcesso}</p></details>
+                {done&&<p className={'text-sm '+(d.defer?'text-amber-800':'text-emerald-700')}>{d.defer?'Adiado · fora da apuração':('✓ MVA '+d.value+'%')}{d.reason?' · '+d.reason:''}</p>}
                 {p.assinaturaMemoria&&done&&!d.defer&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(remember[p.key])} disabled={isProcessing} onChange={e=>setRemember(prev=>({...prev,[p.key]:e.target.checked}))}/> Memorizar esta descrição</label>}
+                </div>
                 <details open={!batch} className="text-sm">
-                  <summary className="cursor-pointer text-blue-700 font-medium"> {done?'Editar decisão individual':'Revisar individualmente'}</summary>
+                  <summary className="cursor-pointer py-1.5 text-blue-800 text-xs font-semibold"> {done?'Editar decisão individual':'Revisar individualmente'}</summary>
                   <div className="pt-2 space-y-2">
                     <div className="flex flex-wrap gap-1">
                       {p.mvaXml!==null && <Button size="sm" type="button" disabled={isProcessing} onClick={()=>update(p.key,{value:String(p.mvaXml),defer:false})}>Usar XML {p.mvaXml}%</Button>}
