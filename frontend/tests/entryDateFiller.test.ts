@@ -12,6 +12,7 @@ import {
   XML_NS,
   columnLetters,
   excelSerialToIso,
+  fillTemplateLocally,
   getCellValue,
   getSharedStrings,
   isoToExcelSerial,
@@ -192,7 +193,17 @@ test('preenche datas em branco via SPED/planilha, preserva ja preenchidas e move
   const r4 = cellMap(4);
   assert.equal(getCellValue(r4.get('A')!, shared), '1');
   assert.equal(getCellValue(r4.get('B')!, shared), '');
-  assert.equal(r4.get('B')!.getAttribute('s'), '15');
+  const styles = parseXml(outEntries.get('xl/styles.xml')!, 'styles.xml');
+  const xfs = styles.getElementsByTagNameNS(XML_NS, 'cellXfs')[0].children;
+  const formats = Array.from(styles.getElementsByTagNameNS(XML_NS, 'numFmt'));
+  for (const line of [4, 5, 6, 7]) {
+    for (const col of ['B', 'C']) {
+      const style = xfs[Number(cellMap(line).get(col)!.getAttribute('s'))];
+      const code = formats.find((fmt) => fmt.getAttribute('numFmtId') === style.getAttribute('numFmtId'));
+      assert.equal(code?.getAttribute('formatCode'), 'dd\\/mm\\/yyyy');
+      assert.equal(style.getAttribute('applyNumberFormat'), '1');
+    }
+  }
   assert.equal(getCellValue(r4.get('D')!, shared), '103');
   assert.equal(getCellValue(r4.get('O')!, shared), '999'); // Edicao manual acompanhou a NF 103
   assert.equal(r4.get('J')!.getElementsByTagNameNS(XML_NS, 'f')[0]?.textContent, 'E4*0.205');
@@ -422,4 +433,54 @@ test('fillAndReorderEntryDatesInXlsx sincroniza aba principal e aba FCP', async 
   const hiddenRows = readCells('xl/worksheets/sheet3.xml');
   assert.equal(getCellValue(hiddenRows.get(4)!.get('D')!, shared), '999');
   assert.equal(getCellValue(hiddenRows.get(4)!.get('B')!, shared), '');
+});
+
+test('emissão como texto vira data numérica após reordenar, inclusive na aba FCP', async () => {
+  const entries = await readZip(createDualSheetFcpXlsx('0'));
+  for (const path of ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']) {
+    const xml = new TextDecoder().decode(entries.get(path)!);
+    entries.set(path, new TextEncoder().encode(xml.replace(/<c r="C4"[^>]*>.*?<\/c>/,
+      '<c r="C4" t="inlineStr"><is><t>06/04/2026 15:10:00</t></is></c>')));
+  }
+  const result = await fillAndReorderEntryDatesInXlsx(writeZip(entries), 'pago.xlsx', new Map());
+  const out = await readZip(result.bytes);
+  for (const path of ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']) {
+    const sheet = parseXml(out.get(path)!, path);
+    const cell = Array.from(sheet.getElementsByTagNameNS(XML_NS, 'c')).find(c => c.getAttribute('r') === 'C4')!;
+    assert.equal(cell.getAttribute('t'), 'n');
+    assert.equal(excelSerialToIso(Number(getCellValue(cell, []))), '2026-04-06');
+    assert.ok(cell.getAttribute('s'));
+  }
+});
+
+test('todos os destinos mantêm dia, mês e ano com separadores literais nos calendários de 1900 e 1904', async () => {
+  const types = [
+    'antecipacao_parcial', 'antecipacao_parcial_antecipado', 'antecipacao_parcial_simples',
+    'antecipacao_parcial_antecipado_simples', 'antecipacao_tributaria', 'antecipacao_tributaria_antecipado',
+    'difal', 'difal_antecipado', 'controle_imposto_pago_entrada',
+  ] as const;
+  const entries = await readZip(createPagoAntecipadamenteXlsx());
+  const original = new TextDecoder().decode(entries.get('xl/workbook.xml')!);
+  for (const offset of [0, 1462]) {
+    entries.set('xl/workbook.xml', new TextEncoder().encode(offset
+      ? original.replace('<bookViews>', '<workbookPr date1904="1"/><bookViews>') : original));
+    for (const tipo of types) {
+      const output = await fillTemplateLocally(writeZip(entries), {
+        id: 1, tipo, versao: 1, arquivo_hash: 'test',
+        mapeamento_campos: { start_row: 4, columns: { data_entrada: 'B', data_emissao: 'C', numero_nota: 'D' } },
+      }, [{ numero_nota: '100', data_entrada: '06/04/2026', data_emissao: '2026-04-05T23:30:00-03:00' } as import('../src/types/localProcessing.ts').LocalOutputRow],
+      { razaoSocial: 'Teste', competencia: '01/2026', month: 1, year: 2026 });
+      const out = await readZip(output);
+      const doc = parseXml(out.get('xl/worksheets/sheet1.xml')!, 'dados');
+      const styles = parseXml(out.get('xl/styles.xml')!, 'styles');
+      const formats = Array.from(styles.getElementsByTagNameNS(XML_NS, 'numFmt'));
+      const xfs = styles.getElementsByTagNameNS(XML_NS, 'cellXfs')[0].children;
+      for (const [address, date] of [['B4', '2026-04-06'], ['C4', '2026-04-05']]) {
+        const cell = Array.from(doc.getElementsByTagNameNS(XML_NS, 'c')).find(c => c.getAttribute('r') === address)!;
+        assert.equal(Number(getCellValue(cell, [])), isoToExcelSerial(date) - offset, tipo);
+        const id = xfs[Number(cell.getAttribute('s'))].getAttribute('numFmtId');
+        assert.equal(formats.find(f => f.getAttribute('numFmtId') === id)?.getAttribute('formatCode'), 'dd\\/mm\\/yyyy');
+      }
+    }
+  }
 });

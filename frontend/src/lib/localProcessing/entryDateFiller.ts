@@ -13,7 +13,8 @@ import {
   excelSerialToIso,
   getCellValue,
   getSharedStrings,
-  isoToExcelSerial,
+  excelDateOffset,
+  writeFiscalDate,
   parseDateString,
   parseEntrySheet,
   parseXml,
@@ -95,6 +96,7 @@ const HEADER_ALIASES: Record<'data_entrada' | 'numero_nota' | 'data_emissao' | '
     'dt entrada',
     'dt. entrada',
     'dt.entrada',
+    'entrada', 'dt ent', 'dt. ent.', 'dt.ent.', 'data de entrada/saida',
     'data entrada/saida',
     'dt entrada/saida',
   ],
@@ -112,6 +114,7 @@ const HEADER_ALIASES: Record<'data_entrada' | 'numero_nota' | 'data_emissao' | '
     'nota fiscal',
     'nota',
     'numero da nota',
+    'numero da nota fiscal', 'nº da nota fiscal', 'nº nf', 'nº nf-e',
     'nº da nota',
     'num nota',
   ],
@@ -121,6 +124,7 @@ const HEADER_ALIASES: Record<'data_entrada' | 'numero_nota' | 'data_emissao' | '
     'dt emissao',
     'dt. emissao',
     'dt.emissao',
+    'dt. emis.', 'dt.emis.', 'dt emis', 'dt de emissao',
     'emissao',
   ],
   v_total: [
@@ -166,14 +170,14 @@ function parseNumericCell(raw: string): number | null {
   return Number.isFinite(val) ? val : null;
 }
 
-function parseSpreadsheetDateCell(raw: string): string | null {
+function parseSpreadsheetDateCell(raw: string, dateOffset: number): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const parsedStr = parseDateString(trimmed);
   if (parsedStr) return parsedStr;
   const num = Number(trimmed.replace(',', '.'));
-  if (Number.isFinite(num) && num > 20000) {
-    return excelSerialToIso(Math.floor(num));
+  if (Number.isFinite(num) && num > 0 && num < 2958466) {
+    return excelSerialToIso(Math.floor(num) + dateOffset);
   }
   return null;
 }
@@ -501,6 +505,7 @@ function fillAndReorderSheet(params: {
   fallbackDatesByNota: Map<string, string>;
 } | null {
   const { entries, sheet, originalFilename, entryIndex, sharedStrings, allowEmpty, fallbackDatesByNota, formatDate } = params;
+  const dateOffset = excelDateOffset(entries);
   const sheetRaw = entries.get(sheet.path);
   if (!sheetRaw) throw new Error(`Aba "${sheet.name}" não encontrada em "${originalFilename}".`);
 
@@ -545,11 +550,11 @@ function fillAndReorderSheet(params: {
 
     const dataEntradaCell = cellsByCol.get(cols.colDataEntrada);
     const existingDateRaw = dataEntradaCell ? getCellValue(dataEntradaCell, sharedStrings) : '';
-    const existingDate = parseSpreadsheetDateCell(existingDateRaw);
+    const existingDate = parseSpreadsheetDateCell(existingDateRaw, dateOffset);
 
     const emissaoCell = cols.colDataEmissao ? cellsByCol.get(cols.colDataEmissao) : undefined;
     const dataEmissao = emissaoCell
-      ? parseSpreadsheetDateCell(getCellValue(emissaoCell, sharedStrings))
+      ? parseSpreadsheetDateCell(getCellValue(emissaoCell, sharedStrings), dateOffset)
       : null;
 
     const vTotalCell = cols.colVTotal ? cellsByCol.get(cols.colVTotal) : undefined;
@@ -644,29 +649,21 @@ function fillAndReorderSheet(params: {
       indexCell.appendChild(v);
     }
 
-    if (!formulaCols.has(cols.colDataEntrada)) {
-      const dateCell = ensureCell(doc, targetRow, cellRef(cols.colDataEntrada, targetRowNum));
-      const fallbackStyle = columnStyles.get(cols.colDataEntrada);
-      if (!dateCell.getAttribute('s') && fallbackStyle) dateCell.setAttribute('s', fallbackStyle);
-      if (item.dataEntrada) {
-        dateCell.setAttribute('t', 'n');
-        const v = createSpreadsheetElement(doc, 'v');
-        v.textContent = String(isoToExcelSerial(item.dataEntrada));
-        dateCell.appendChild(v);
-        formatDate(dateCell);
-      }
-    }
-    if (cols.colDataEmissao && !formulaCols.has(cols.colDataEmissao)) {
-      const emissionCell = Array.from(targetRow.getElementsByTagNameNS(XML_NS, 'c')).find(
-        (cell) => cell.getAttribute('r') === cellRef(cols.colDataEmissao!, targetRowNum),
-      );
-      if (emissionCell && item.dataEmissao && (!emissionCell.getAttribute('t') || emissionCell.getAttribute('t') === 'n')) {
-        formatDate(emissionCell);
-      }
+    // Formate a célula de destino após reordenar, inclusive se não existia no modelo.
+    const entry = ensureCell(doc, targetRow, cellRef(cols.colDataEntrada, targetRowNum));
+    const entryStyle = columnStyles.get(cols.colDataEntrada);
+    if (!entry.getAttribute('s') && entryStyle) entry.setAttribute('s', entryStyle);
+    writeFiscalDate(doc, entry, item.dataEntrada, formatDate, dateOffset);
+    if (cols.colDataEmissao && (item.dataEmissao || formulaCols.has(cols.colDataEmissao))) {
+      const col = cols.colDataEmissao;
+      const emission = ensureCell(doc, targetRow, cellRef(col, targetRowNum));
+      const style = item.cells.get(col)?.style || columnStyles.get(col);
+      if (!emission.getAttribute('s') && style) emission.setAttribute('s', style);
+      writeFiscalDate(doc, emission, item.dataEmissao, formatDate, dateOffset);
     }
 
     for (const [col, snap] of item.cells) {
-      if (formulaCols.has(col)) continue;
+      if (formulaCols.has(col) || (col === cols.colDataEmissao && item.dataEmissao)) continue;
       const targetCell = ensureCell(doc, targetRow, cellRef(col, targetRowNum));
       applySnapshotToCell(doc, targetCell, snap, columnStyles.get(col));
     }
