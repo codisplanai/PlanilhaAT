@@ -231,6 +231,7 @@ export interface LocalProcessingResult {
   rowsByDestination: Partial<Record<TipoPlanilha, LocalOutputRow[]>>;
   fcpRowsByDestination?: Partial<Record<TipoPlanilha, LocalOutputRow[]>>;
   artifacts: LocalGeneratedArtifact[];
+  emissoesSemXml?: string;
   mensagem?: string | null;
 }
 

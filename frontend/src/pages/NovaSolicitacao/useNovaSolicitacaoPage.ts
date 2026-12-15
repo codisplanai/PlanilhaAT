@@ -171,6 +171,7 @@ export function useNovaSolicitacaoPage() {
   const [pendenciasArt3F, setPendenciasArt3F] = useState<Art3FPending[]>([]);
   const [showModalArt3F, setShowModalArt3F] = useState(false);
   const art3fDecisionsRef = useRef<Record<string, Art3FDecision>>({});
+  const [emissoesSemXml, setEmissoesSemXml] = useState('');
   const [resultadoSolicitacao, setResultadoSolicitacao] = useState<Solicitacao | null>(null);
   const [localArtifactTypes, setLocalArtifactTypes] = useState<TipoPlanilha[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -377,6 +378,7 @@ export function useNovaSolicitacaoPage() {
     setShowModalUsoConsumo(false);
     setPendenciasUsoConsumo([]);
     convenioDecisionsRef.current = undefined;
+    setEmissoesSemXml(localResult.emissoesSemXml ?? '');
     setResultadoSolicitacao(persisted);
     if (artifactStorageFailed) {
       diagnostic?.finish('parcialmente_concluido', 'Processamento concluído parcialmente: resultado registrado sem arquivo disponível para download.');
@@ -748,6 +750,7 @@ export function useNovaSolicitacaoPage() {
 
   const startNewRequest = () => {
     void discardPendingRequest();
+    setEmissoesSemXml('');
     setResultadoSolicitacao(null);
     setDownloadError(null);
     setErrorMessage(null);
@@ -812,6 +815,7 @@ export function useNovaSolicitacaoPage() {
     ...files,
     isProcessing,
     resultadoSolicitacao,
+    emissoesSemXml,
     localArtifactTypes,
     hasLocalArtifact: (tipo: TipoPlanilha) => localArtifactTypes.includes(tipo),
     hasAnyLocalArtifact: localArtifactTypes.length > 0,
