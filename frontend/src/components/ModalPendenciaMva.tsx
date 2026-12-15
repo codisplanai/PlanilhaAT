@@ -137,7 +137,7 @@ export const ModalPendenciaMva: React.FC<Props> = ({pendencias,xmlFiles,onClose,
                   <span className="min-w-0 flex-auto basis-40 break-words text-sm text-slate-800">{p.descricao}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <details className="text-xs text-slate-600"><summary className="cursor-pointer" className="py-2 text-blue-800">Chave e DANFE</summary><DanfeButton chaveAcesso={p.chaveAcesso} numeroNota={p.numeroNota} xmlFiles={xmlFiles}/><p className="break-all mt-1">{p.chaveAcesso}</p></details>
+                <details className="text-xs text-slate-600"><summary className="cursor-pointer py-2 text-blue-800">Chave e DANFE</summary><DanfeButton chaveAcesso={p.chaveAcesso} numeroNota={p.numeroNota} xmlFiles={xmlFiles}/><p className="break-all mt-1">{p.chaveAcesso}</p></details>
                 {done&&<p className={'text-sm '+(d.defer?'text-amber-800':'text-emerald-700')}>{d.defer?'Adiado · fora da apuração':('✓ MVA '+d.value+'%')}{d.reason?' · '+d.reason:''}</p>}
                 {p.assinaturaMemoria&&done&&!d.defer&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(remember[p.key])} disabled={isProcessing} onChange={e=>setRemember(prev=>({...prev,[p.key]:e.target.checked}))}/> Memorizar esta descrição</label>}
                 </div>
