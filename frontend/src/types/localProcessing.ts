@@ -141,6 +141,7 @@ export interface LocalFiscalInput {
   spedFile?: File | null;
   spedFiles?: File[];
   entrySheet?: File | null;
+  entryMapping?: import('../lib/localProcessing/xlsx').EntryMapping;
 }
 
 export interface Art3FPending {
@@ -165,6 +166,7 @@ export interface LocalProcessingRequest {
   bonusDecisions?: Record<string, boolean>;
   usoConsumoDecisions?: Record<string, boolean>;
   convenio5291Decisions?: Record<string, Convenio5291Decision>;
+  approvedRecipientExclusions?: ReadonlySet<string>;
   ignoreMissingCteNotes?: boolean;
   reviewPendingMva?: boolean;
   mvaDecisions?: Record<string, MvaDecision>;

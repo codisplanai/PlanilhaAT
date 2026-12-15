@@ -40,30 +40,57 @@ export function cleanDigits(value: string): string {
   return value.replace(/\D/g, '');
 }
 
-/**
- * Valida o CNPJ destinatário de todas as NF-es antes dos diálogos de pré-análise.
- * Notas de emissão própria (ignoradas) e NF-es fora do período referenciadas
- * apenas para rateio de CT-e seguem as mesmas exceções do processamento.
- */
+export interface RecipientIssue {
+  id: string;
+  number: string;
+  series: string;
+  recipient: string;
+  filename: string;
+}
+
+export class RecipientReviewRequired extends Error {
+  issues: RecipientIssue[];
+  canContinue: boolean;
+
+  constructor(issues: RecipientIssue[], canContinue: boolean) {
+    super(`NF-e ${issues[0].number} possui CNPJ destinatário ${issues[0].recipient}, diferente da empresa selecionada.`);
+    this.issues = issues;
+    this.canContinue = canContinue;
+  }
+}
+
+/** Sem confirmação explícita a validação permanece bloqueante. A aprovação
+ * vale apenas para os documentos exibidos, inclusive ao anexar mais XMLs. */
 export function assertNotesDestinatarioBelongsToCompany(
   notes: ExtractedNote[],
   companyCnpj: string,
   start: string,
   end: string,
   referencedKeys: ReadonlySet<string>,
-): void {
-  const expectedCnpj = cleanDigits(companyCnpj);
+  approved: ReadonlySet<string> = new Set(),
+): Set<ExtractedNote> {
+  const expected = cleanDigits(companyCnpj);
+  const excluded = new Set<ExtractedNote>();
+  const issues: RecipientIssue[] = [];
+  let compatible = false;
   for (const note of notes) {
     if (isOwnEmissionNote(note, companyCnpj)) continue;
-    const cleanChave = cleanDigits(note.chaveAcesso);
-    const isReferencedByCte = Boolean(cleanChave && referencedKeys.has(cleanChave));
-    const inPeriod = withinPeriod(note, start, end);
-    if (!(isReferencedByCte && !inPeriod) && cleanDigits(note.cnpjDestinatario) !== expectedCnpj) {
-      throw new Error(
-        `NF-e ${note.numeroNota} possui CNPJ destinatário ${note.cnpjDestinatario}, diferente da empresa selecionada.`,
-      );
+    const recipient = cleanDigits(note.cnpjDestinatario);
+    if (recipient === expected) {
+      compatible = true;
+      continue;
     }
+    const key = cleanDigits(note.chaveAcesso);
+    if (key && referencedKeys.has(key) && !withinPeriod(note, start, end)) continue;
+    const id = JSON.stringify([expected, recipient, key, note.cnpjEmitente, note.serie,
+      note.numeroNota, note.dataEmissao, note.filename]);
+    excluded.add(note);
+    issues.push({ id, number: note.numeroNota, series: note.serie, recipient, filename: note.filename });
   }
+  if (issues.length && (!compatible || issues.some(({ id }) => !approved.has(id)))) {
+    throw new RecipientReviewRequired(issues, compatible);
+  }
+  return excluded;
 }
 
 export function withinPeriod(note: ExtractedNote, start: string, end: string): boolean {

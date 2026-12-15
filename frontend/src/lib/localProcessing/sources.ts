@@ -50,6 +50,20 @@ function cloneNote(note: ExtractedNote): ExtractedNote {
   };
 }
 
+/** Evita que o CNPJ do estabelecimento no SPED oculte uma divergência no XML. */
+export function mergeEntryXml(sped: ExtractedNote, xml: ExtractedNote): boolean {
+  const own = sped.rawMetadata.ind_emit === '0' || xml.cnpjEmitente === sped.cnpjDestinatario;
+  if (!own && xml.cnpjDestinatario !== sped.cnpjDestinatario) {
+    // Uma coincidência apenas por número/série não autoriza misturar destinatários.
+    if (!sped.chaveAcesso || sped.chaveAcesso !== xml.chaveAcesso) return false;
+    sped.cnpjDestinatario = xml.cnpjDestinatario;
+    sped.filename = xml.filename;
+    return true;
+  }
+  enrichSpedWithXml(sped, xml);
+  return true;
+}
+
 export function enrichSpedWithXml(sped: ExtractedNote, xml: ExtractedNote): void {
   sped.rawMetadata.xml_conciliado = true;
   if (!sped.chaveAcesso && xml.chaveAcesso) sped.chaveAcesso = xml.chaveAcesso;
@@ -185,7 +199,7 @@ export async function loadLocalFiscalSources(
   periodoFim: string,
 ): Promise<ParsedFiscalSources & { ignoredNotes: NotaIgnorada[] }> {
   const entryRecords: EntrySheetRecord[] = input.entrySheet
-    ? await parseEntrySheet(await input.entrySheet.arrayBuffer())
+    ? await parseEntrySheet(await input.entrySheet.arrayBuffer(), input.entryMapping)
     : [];
 
   const spedNotes: ExtractedNote[] = [];
@@ -305,8 +319,7 @@ export async function loadLocalFiscalSources(
     }
 
     const match = crossingKeys(xmlNote).map((key) => spedByKey.get(key)).find(Boolean);
-    if (match) enrichSpedWithXml(match, xmlNote);
-    else notes.push(xmlNote);
+    if (!match || !mergeEntryXml(match, xmlNote)) notes.push(xmlNote);
   }
 
   // Só notas autorizadas (com ou sem carta de correção) entram na apuração.

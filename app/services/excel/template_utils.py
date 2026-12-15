@@ -98,6 +98,19 @@ def build_header_text(header_info: Mapping[str, Any]) -> str:
 
 
 def format_excel_value(field: str, raw_value: Any, percentage_format: str) -> Any:
+    if field in {"data_entrada", "data_emissao"} and isinstance(raw_value, str):
+        text = raw_value.strip()
+        if not text:
+            return None
+        # Preserve a data civil da NF-e, inclusive quando o XML informa fuso horário.
+        day = text.split("T", 1)[0].split(" ", 1)[0]
+        for pattern in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"):
+            try:
+                return datetime.strptime(day, pattern)
+            except ValueError:
+                continue
+        raise ValidationException(f"Data inválida para {field}. Confira o dia, o mês e o ano.")
+
     if field in PERCENTAGE_FIELDS:
         if percentage_format == "percent_number":
             if isinstance(raw_value, (Decimal, float)):

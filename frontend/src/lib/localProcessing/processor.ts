@@ -939,13 +939,23 @@ export async function processFiscalLocally(
     context.empresa.cnpj,
     context.empresa.uf,
   );
-  assertNotesDestinatarioBelongsToCompany(
+  const recipientExclusions = assertNotesDestinatarioBelongsToCompany(
     sources.notes,
     context.empresa.cnpj,
     periodoInicio,
     periodoFim,
     referencedNfeKeys,
+    request.approvedRecipientExclusions,
   );
+  if (recipientExclusions.size) {
+    sources.notes = sources.notes.filter((note) => !recipientExclusions.has(note));
+    for (const note of recipientExclusions) {
+      const reason = 'CNPJ destinatário diferente da empresa selecionada. Exclusão confirmada pelo usuário.';
+      sources.ignoredNotes.push(ignoredNote(note, reason));
+      diagnostic?.event('warning', 'validacao', reason, { numeroNota: note.numeroNota, serie: note.serie });
+    }
+    diagnostic?.setSummary({ rejected: sources.ignoredNotes.length });
+  }
   const pendingCtes = cteMissingNfePreAnalysis(
     ctes,
     sources.notes,
@@ -1103,6 +1113,9 @@ export async function processFiscalLocally(
 
     const periodReason = `Data de emissão fora do período informado (${periodoInicio} a ${periodoFim}).`;
     const inPeriod = withinPeriod(note, periodoInicio, periodoFim);
+
+    // O XML de terceiro fora do período só pode fornecer contexto ao frete.
+    if (!inPeriod && isReferencedByCte && cleanDigits(note.cnpjDestinatario) !== cleanDigits(context.empresa.cnpj)) continue;
 
     if (isSameUfNote(note, context.empresa.uf)) {
       if (!(isReferencedByCte && !inPeriod)) {
