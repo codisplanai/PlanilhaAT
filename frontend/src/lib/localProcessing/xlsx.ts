@@ -238,8 +238,11 @@ export function suggestEntryColumns(values: Map<string, string>): EntryColumns {
     const token = headerToken(value);
     const field = headerFields.get(token) ?? (token.includes('cfop') ? 'cfop' : undefined);
     if (!field) continue;
-    // Se houver "Data" e "Data de entrada", use a coluna específica.
-    if (!columns[field] || (field === 'data' && headerToken(values.get(columns.data ?? '') ?? '') === 'data')) {
+    // Títulos explícitos devem prevalecer sobre "Data" e nomes de fornecedores.
+    const previous = headerToken(values.get(columns[field] ?? '') ?? '');
+    if (!columns[field]
+      || (field === 'data' && previous === 'data')
+      || (field === 'cnpj' && !previous.includes('cnpj') && token.includes('cnpj'))) {
       columns[field] = column;
     }
   }
@@ -325,7 +328,7 @@ export async function parseEntrySheet(buffer: ArrayBuffer, mapping?: EntryMappin
     candidates.push(data);
     let count = 0;
     for (const [row, values] of data.rows) {
-      if (!values.size) continue;
+      if (![...values.values()].some((value) => value.trim())) continue;
       if (++count > 100) break;
       const columns = suggestEntryColumns(values);
       if (columns.numero && columns.data) {

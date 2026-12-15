@@ -53,8 +53,8 @@ test('SPED não mascara o destinatário do XML nem incorpora itens de outra chav
 const bytes = (s: string) => new TextEncoder().encode(s).buffer;
 test('reconhece cabeçalho tardio e prioriza entrada sobre data genérica', async () => {
   const data = bytes('Relatório\n'.repeat(39) +
-    'Nº da Nota Fiscal;Data;Dt. de Entrada;CNPJ do fornecedor;Série;CFOP\n' +
-    '00042;01/11/2026;12/11/2026;11.222.333/0001-81;1;2556');
+    'Nº da Nota Fiscal;Data;Dt. de Entrada;Fornecedor;CNPJ do fornecedor;Série;CFOP\n' +
+    '00042;01/11/2026;12/11/2026;Loja;11.222.333/0001-81;1;2556');
   const rows = await parseEntrySheet(data);
   assert.equal(matchEntryDate(note('42'), rows), '2026-11-12');
   assert.equal(rows[0].cfopNormalizado, '2556');
