@@ -574,9 +574,15 @@ export function useNovaSolicitacaoPage() {
       'O processamento não pôde ser concluído após a confirmação.',
       async () => {
         if (memoria?.length && selectedEmpresa) {
-          await perfisApi.salvarMemoriaBonificacao(selectedEmpresa.perfil_regras_id,{empresa_id:selectedEmpresa.id,regras:memoria});
-          await queryClient.invalidateQueries({queryKey:queryKeys.perfis});
-          diagnostic?.event('info','validacao','Memória fiscal de classificação salva.',{quantidade:memoria.length});
+          try {
+            await perfisApi.salvarMemoriaBonificacao(selectedEmpresa.perfil_regras_id,{empresa_id:selectedEmpresa.id,regras:memoria});
+            await queryClient.invalidateQueries({queryKey:queryKeys.perfis});
+            diagnostic?.event('info','validacao','Memória fiscal de classificação salva.',{quantidade:memoria.length});
+          } catch {
+            const aviso = 'Não foi possível confirmar o salvamento da memória fiscal. As decisões serão usadas nesta apuração.';
+            diagnostic?.event('warning', 'validacao', aviso);
+            setErrorMessage(aviso);
+          }
         }
         bonusDecisionsRef.current = {...bonusDecisionsRef.current,...decisoes};
         diagnostic?.event('info', 'validacao', 'Decisões de bonificação recebidas; processamento retomado.', {
