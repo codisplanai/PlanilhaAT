@@ -7,7 +7,7 @@ installDomParserPolyfill();
 const columns = {v_total:'E', ipi_despesas:'F', a_dst:'I', a_ori:'J'};
 function sheet(code = 'RP-158', formula = 'IF(G4="N",E4,IF(G4="S",F4,0))', g = '') {
   return new DOMParser().parseFromString(
-    '<worksheet><sheetData><row r="1"><c r="N1" t="inlineStr"><is><t>'+code+'</t></is></c></row>'+
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="N1" t="inlineStr"><is><t>'+code+'</t></is></c></row>'+
     '<row r="3"><c r="G3" t="s"><v>0</v></c></row>'+
     '<row r="4"><c r="G4">'+g+'</c><c r="H4"><f>'+formula+'</f></c></row></sheetData></worksheet>',
     'application/xml');
