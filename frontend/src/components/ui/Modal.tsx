@@ -184,15 +184,15 @@ export const Modal: React.FC<ModalProps> = ({
           )
         )}
       >
-        <div className={fiscalHeader ? "px-4 sm:px-6 py-4 bg-[#142B49] text-white shrink-0 space-y-3" : "px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/60 shrink-0"}>
+        <div className={fiscalHeader ? "px-3 sm:px-4 py-2 bg-[#142B49] text-white shrink-0 space-y-1" : "px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/60 shrink-0"}>
           <div className="flex items-center justify-between gap-3">
-          {fiscalHeader && <div className="shrink-0 rounded-xl bg-white/10 p-2.5 text-blue-200">{fiscalHeader.icon}</div>}
+          {fiscalHeader && <div className="shrink-0 rounded-xl bg-white/10 p-1.5 text-blue-200">{fiscalHeader.icon}</div>}
           <div className="min-w-0 flex-1">
-            <h3 id={titleId} className={fiscalHeader ? "text-lg sm:text-xl font-bold text-white tracking-tight" : "text-base font-bold text-slate-900 tracking-tight"}>
+            <h3 id={titleId} className={fiscalHeader ? "text-base sm:text-lg font-bold text-white tracking-tight" : "text-base font-bold text-slate-900 tracking-tight"}>
               {title}
             </h3>
             {subtitle && (
-              <p id={descriptionId} className={fiscalHeader ? "text-sm text-slate-200 mt-0.5 leading-relaxed" : "text-xs text-slate-500 mt-0.5 leading-relaxed"}>
+              <p id={descriptionId} className={fiscalHeader ? "text-xs text-slate-200 mt-0.5 leading-relaxed" : "text-xs text-slate-500 mt-0.5 leading-relaxed"}>
                 {subtitle}
               </p>
             )}
@@ -206,10 +206,10 @@ export const Modal: React.FC<ModalProps> = ({
             <X className="w-5 h-5" />
           </button>
           </div>
-          {fiscalHeader?.progress && <div className="border-t border-white/20 pt-3">{fiscalHeader.progress}</div>}
+          {fiscalHeader?.progress && <div className="pt-1">{fiscalHeader.progress}</div>}
         </div>
-        <div className={fiscalHeader ? "p-3 sm:p-5 bg-slate-50 overflow-y-auto min-h-0 flex-1" : "p-5 sm:p-6 overflow-y-auto flex-1"}>{children}</div>
-        {footer && <div className="shrink-0 border-t border-slate-300 bg-white px-3 sm:px-5 py-3 max-h-[40dvh] overflow-y-auto">{footer}</div>}
+        <div className={fiscalHeader ? "p-2 sm:p-3 bg-slate-50 overflow-y-auto min-h-0 flex-1" : "p-5 sm:p-6 overflow-y-auto flex-1"}>{children}</div>
+        {footer && <div className="shrink-0 border-t border-slate-300 bg-white px-3 sm:px-5 py-2 max-h-[40dvh] overflow-y-auto">{footer}</div>}
       </div>
     </div>,
     document.body
