@@ -101,6 +101,7 @@ import {
   resolveSpedFiles,
 } from './sources.ts';
 import { selectTemplateForRows } from './templateSelection.ts';
+import { missingXmlSummary } from './missingXmlSummary.ts';
 import { fillTemplateLocally } from './xlsx.ts';
 import { buildSpreadsheetFilename } from './filename.ts';
 import { shouldExcludeStItemFromTributaria, ST_TRIBUTARIA_EXCLUSION_REASON } from './stTributariaExclusion.ts';
@@ -1644,6 +1645,7 @@ export async function processFiscalLocally(
     rowsByDestination,
     fcpRowsByDestination,
     artifacts,
+    emissoesSemXml: missingXmlSummary(sources.notes, artifacts, rowsByDestination, periodoInicio),
     mensagem: message,
   };
 }

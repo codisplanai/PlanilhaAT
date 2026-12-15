@@ -38,6 +38,7 @@ interface ItemRegistry {
 }
 
 interface C100State {
+  modelo: string;
   indEmit: string;
   codPart: string;
   serie: string;
@@ -179,6 +180,7 @@ export function parseSped(text: string, filename: string): SpedParseResult {
       origemExtracao: 'sped',
       rawMetadata: {
         origem: 'sped_fiscal',
+        modelo_sped: current.modelo,
         ind_emit: current.indEmit,
         cod_part: current.codPart,
         qtd_itens: currentItems.length,
@@ -254,6 +256,7 @@ export function parseSped(text: string, filename: string): SpedParseResult {
       const vOut = decimal(fields[20]);
 
       current = {
+        modelo: (fields[5] ?? '').trim(),
         indEmit,
         codPart: (fields[4] ?? '').trim(),
         serie: (fields[7] ?? '1').trim(),
