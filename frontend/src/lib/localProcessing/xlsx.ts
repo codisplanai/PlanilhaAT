@@ -865,6 +865,42 @@ function updateWorkbookSheets(params: {
   }
 }
 
+/** Só completa o cadastro ausente nos modelos RP-158 que comprovam a função de G. */
+export function inferRp158SimplesColumn(
+  tipo: string,
+  columns: Record<string, string>,
+  sheet: XMLDocument,
+  strings: string[],
+  start: number,
+): boolean {
+  if ((tipo !== 'difal' && tipo !== 'difal_antecipado') || columns.aliq_simples
+    || Object.values(columns).some(column => column.trim().toUpperCase() === 'G')
+    || columns.v_total !== 'E' || columns.ipi_despesas !== 'F'
+    || columns.a_dst !== 'I' || columns.a_ori !== 'J') return false;
+
+  const header = 'G' + (start - 1);
+  const base = 'H' + start;
+  let code = false;
+  let title = false;
+  let formula = false;
+  for (const cell of Array.from(sheet.getElementsByTagNameNS(XML_NS, 'c'))) {
+    const ref = cell.getAttribute('r') ?? '';
+    if (ref === 'N1') code = /\bRP-158\b/i.test(getCellValue(cell, strings));
+    if (ref === header) {
+      const normalized = getCellValue(cell, strings).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      title = /^ALIQ\.?\s*SIMPLES$/i.test(normalized.trim());
+    }
+    if (ref === base) {
+      const expression = (cell.getElementsByTagNameNS(XML_NS, 'f')[0]?.textContent ?? '')
+        .replace(/[\s$]/g, '').toUpperCase();
+      formula = expression.includes('G' + start + '="N"') && expression.includes('G' + start + '="S"');
+    }
+    if (/^G\d+$/.test(ref) && Number(ref.slice(1)) >= start
+      && cell.getElementsByTagNameNS(XML_NS, 'f').length) return false;
+  }
+  return code && title && formula;
+}
+
 export async function fillTemplateLocally(
   templateBytes: ArrayBuffer,
   template: LocalTemplateDescriptor,
@@ -917,6 +953,9 @@ export async function fillTemplateLocally(
         && /^RED\.?$/i.test(getCellValue(cell,sharedStrings).trim());
     });
     if (headers.length === 1) columnsMapping.red = headers[0].getAttribute('r')!.replace(/\d+$/,'');
+  }
+  if (inferRp158SimplesColumn(template.tipo, columnsMapping, mainDoc, sharedStrings, startRow)) {
+    columnsMapping.aliq_simples = 'G';
   }
   // RP-158: E (valor contábil sem IPI), F (IPI); H é fórmula protegida.
   // Manter v_total bruto nos registros e adaptar somente a entrada desse layout.
