@@ -950,6 +950,41 @@ export function inferRp158SimplesColumn(
   return code && title && formula;
 }
 
+function removeRealSymbols(entries: Map<string, Uint8Array>): void {
+  const raw = entries.get('xl/styles.xml');
+  if (!raw) return;
+  const doc = parseXml(raw, 'styles.xml');
+  const formats = Array.from(doc.getElementsByTagNameNS(XML_NS, 'numFmt'));
+  const styles = Array.from(doc.getElementsByTagNameNS(XML_NS, 'xf'));
+  const used = new Set([...formats, ...styles].map(el => Number(el.getAttribute('numFmtId'))));
+  // Built-in currency/accounting styles use the viewer's regional currency.
+  const replacements = new Map([[5, 37], [6, 38], [7, 39], [8, 40], [42, 41], [44, 43]]);
+  let changed = false;
+  let next = 164;
+  for (const fmt of formats) {
+    const id = Number(fmt.getAttribute('numFmtId'));
+    const code = fmt.getAttribute('formatCode') ?? '';
+    const clean = code.replace(/(?:"R\$ *"|\[\$R\$(?:-[^\]]+)?\]|\\?R\\?\$)(?:\\ )?/g, '');
+    replacements.delete(id);
+    if (clean === code) continue;
+    fmt.setAttribute('formatCode', clean);
+    // Some templates redefine reserved ID 44. Excel may ignore that override.
+    if (id < 164) {
+      while (used.has(next)) next++;
+      replacements.set(id, next);
+      fmt.setAttribute('numFmtId', String(next++));
+    }
+    changed = true;
+  }
+  for (const style of styles) {
+    const replacement = replacements.get(Number(style.getAttribute('numFmtId')));
+    if (replacement === undefined) continue;
+    style.setAttribute('numFmtId', String(replacement));
+    changed = true;
+  }
+  if (changed) entries.set('xl/styles.xml', serializeXml(doc));
+}
+
 export async function fillTemplateLocally(
   templateBytes: ArrayBuffer,
   template: LocalTemplateDescriptor,
@@ -1083,6 +1118,7 @@ export async function fillTemplateLocally(
   });
 
   enableWorkbookAutoRecalc(entries);
+  removeRealSymbols(entries);
 
   return writeZip(entries);
 }
