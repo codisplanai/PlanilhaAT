@@ -2,10 +2,12 @@ import copy
 import os
 import re
 from io import BytesIO
+from itertools import chain
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional
 
 import openpyxl
+from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.utils import column_index_from_string
 try:
     from PIL import Image as PILImage
@@ -16,6 +18,26 @@ from app.core.exceptions import PlanilhaATException, ValidationException
 from app.services.excel.formula_guard import FormulaGuard
 from app.services.excel.template_utils import build_header_text, format_excel_value, select_worksheet
 from app.services.local_files import atomic_write
+
+
+_REAL_SYMBOL = re.compile(r'(?:"R\$ *"|\[\$R\$(?:-[^\]]+)?\]|\\?R\\?\$)(?:\\ )?')
+_NUMBER_FORMATS = {
+    BUILTIN_FORMATS[source]: BUILTIN_FORMATS[target]
+    for source, target in ((5, 37), (6, 38), (7, 39), (8, 40), (42, 41), (44, 43))
+}
+
+
+def _remove_real_symbols(worksheet: Any) -> None:
+    cells = chain.from_iterable(worksheet.iter_rows())
+    for item in chain(cells, worksheet.row_dimensions.values(), worksheet.column_dimensions.values()):
+        if not item.has_style:
+            continue
+        code = item.number_format
+        clean = _NUMBER_FORMATS.get(code) or _REAL_SYMBOL.sub("", code)
+        if clean != code:
+            # Detach the shared style before changing its number format.
+            item._style = copy.copy(item._style)
+            item.number_format = clean
 
 
 class TemplateFiller:
@@ -303,6 +325,8 @@ class TemplateFiller:
             expected_formula_map = {worksheet.title: orig_sheet_formulas}
             if fcp_worksheet is not None:
                 expected_formula_map[fcp_worksheet.title] = orig_sheet_formulas
+            for sheet in kept_sheets:
+                _remove_real_symbols(sheet)
             FormulaGuard.verify_wb_integrity(expected_formula_map, workbook)
 
             if getattr(workbook, "calculation", None) is not None:

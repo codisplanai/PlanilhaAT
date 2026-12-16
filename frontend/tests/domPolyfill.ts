@@ -134,7 +134,7 @@ export function installDomParserPolyfill(): void {
           const attrs: Record<string, string> = {};
           let aMatch;
           while ((aMatch = attrRegex.exec(attrsRaw)) !== null) {
-            attrs[aMatch[1]] = aMatch[2];
+            attrs[aMatch[1]] = aMatch[2].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
           }
           const elem = new SimpleElement(openTag, attrs);
           if (stack.length > 0) {

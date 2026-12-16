@@ -8,6 +8,37 @@ from app.services.excel.template_filler import TemplateFiller
 from app.services.excel.formula_guard import FormulaGuard
 from app.core.exceptions import TemplateIntegrityException
 
+def test_exportacao_sem_real_preserva_formulas_totais_e_fcp(tmp_path):
+    source, target = tmp_path / "modelo.xlsx", tmp_path / "saida.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws["E4"].number_format = r'_- "R$"\ * #,##0.00_-;\-"R$"\ * #,##0.00_-;_-"R$"\ * "-"??_-;_-@_-'
+    ws["F4"] = "=E4*G4"
+    ws["F4"].number_format = '[$R$-416]#,##0.00;[Red]-[$R$-416]#,##0.00'
+    ws["G4"] = 0.12
+    ws["G4"].number_format = '0.00%'
+    ws["F5"] = "=SUM(F4:F4)"
+    ws["F5"].number_format = '"R$ "#,##0.00'
+    wb.save(source)
+    wb.close()
+    rows = [{"v_total": Decimal("1446.69")}]
+    TemplateFiller.fill_template(
+        template_path=str(source), output_path=str(target), rows_data=rows, fcp_rows=rows,
+        mapping={"start_row": 4, "columns": {"v_total": "E"}},
+    )
+    result = openpyxl.load_workbook(target)
+    assert len(result.worksheets) == 2
+    for sheet in result.worksheets:
+        assert sheet["E4"].value == 1446.69
+        assert sheet["E4"].number_format == r'_- * #,##0.00_-;\-* #,##0.00_-;_-* "-"??_-;_-@_-'
+        assert sheet["F4"].value == "=E4*G4"
+        assert sheet["F4"].number_format == '#,##0.00;[Red]-#,##0.00'
+        assert sheet["G4"].number_format == '0.00%'
+        assert sheet["F5"].number_format == '#,##0.00'
+        assert sheet["F5"].value == "=SUM(F4:F4)"
+    result.close()
+
+
 def test_preenchimento_excel_preserva_todas_formulas(create_sample_excel_template, tmp_path):
     template_path = create_sample_excel_template("antecipacao_parcial")
     output_path = str(tmp_path / "output_test.xlsx")

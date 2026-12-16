@@ -64,11 +64,9 @@ function makeFcpRule(
   };
 }
 
-function loadAtTemplateBytes(): ArrayBuffer {
-  const local = path.resolve('storage/templates/modelo_padrao_antecipacao_tributaria.xlsx');
-  const resolved = fs.existsSync(local)
-    ? local
-    : path.resolve('../storage/templates/modelo_padrao_antecipacao_tributaria.xlsx');
+function loadTemplateBytes(name = 'antecipacao_tributaria'): ArrayBuffer {
+  const file = 'storage/templates/modelo_padrao_' + name + '.xlsx';
+  const resolved = fs.existsSync(file) ? file : path.resolve('..', file);
   const buf = fs.readFileSync(resolved);
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 }
@@ -151,6 +149,49 @@ function readCell(doc: XMLDocument, ref: string, shared: string[]): { value: str
     formulaText: formulaEl?.textContent ?? '',
   };
 }
+
+test('exportação fiscal remove R$ inclusive do formato 44 e preserva valores e fórmulas', async () => {
+  const header = { razaoSocial: 'Teste', competencia: '11/2026', month: 11, year: 2026 };
+  for (const name of [
+    'antecipacao_parcial', 'antecipacao_parcial_simples', 'antecipacao_parcial_antecipado',
+    'antecipacao_parcial_antecipado_simples', 'antecipacao_tributaria',
+    'antecipacao_tributaria_antecipado', 'difal',
+  ]) {
+    const template = atTemplateDescriptor();
+    template.tipo = name as LocalTemplateDescriptor['tipo'];
+    template.mapeamento_campos.columns = { v_total: 'E', data_emissao: 'C' };
+    const rows = [sampleMainRow({ v_total: 1446.69 })];
+    const input = loadTemplateBytes(name);
+    const original = await readZip(input);
+    const output = await fillTemplateLocally(input, template, rows, header, rows);
+    const entries = await readZip(output);
+    const styles = parseXml(entries.get('xl/styles.xml')!, 'styles.xml');
+    const formats = Array.from(styles.getElementsByTagNameNS(XML_NS, 'numFmt'));
+    const xfs = Array.from(styles.getElementsByTagNameNS(XML_NS, 'cellXfs')[0].children);
+    assert.ok(formats.every(fmt => !fmt.getAttribute('formatCode')?.includes('R$')), name);
+    assert.ok(xfs.every(xf => xf.getAttribute('numFmtId') !== '44'), name);
+    const sheets = workbookSheets(entries).filter(s => !s.hidden);
+    assert.equal(sheets.length, 2, name);
+    const formulaRefs = (doc: XMLDocument) => Array.from(doc.getElementsByTagNameNS(XML_NS, 'c'))
+      .filter(c => c.getElementsByTagNameNS(XML_NS, 'f').length).map(c => c.getAttribute('r'));
+    const main = sheets.find(s => original.has(s.path))!;
+    const expected = formulaRefs(parseXml(original.get(main.path)!, main.path));
+    assert.ok(expected.length > 0, name);
+    for (const sheet of sheets) {
+      const doc = parseXml(entries.get(sheet.path)!, sheet.path);
+      assert.equal(Number(readCell(doc, 'E4', []).value), 1446.69, name);
+      assert.deepEqual(formulaRefs(doc), expected, name);
+      if (name === 'antecipacao_parcial_simples') {
+        for (const ref of ['E4', 'G4', 'J4']) {
+          const cell = Array.from(doc.getElementsByTagNameNS(XML_NS, 'c')).find(c => c.getAttribute('r') === ref)!;
+          const id = xfs[Number(cell.getAttribute('s'))].getAttribute('numFmtId');
+          const fmt = formats.find(f => f.getAttribute('numFmtId') === id);
+          assert.equal(fmt?.getAttribute('formatCode'), '_-* #,##0.00_-;\\-* #,##0.00_-;_-* "-"??_-;_-@_-');
+        }
+      }
+    }
+  }
+});
 
 test('resolveStandardDestinationRate casa prefixo NCM mais especifico', () => {
   const context = buildContext();
@@ -328,7 +369,7 @@ test('resolveFcp sem descricao confiavel casa regra generica e ignora regra com 
 });
 
 test('fillTemplateLocally gera segunda aba MM-AAAA FCP preservando workbook, rels, desenhos e formulas', async () => {
-  const templateBytes = loadAtTemplateBytes();
+  const templateBytes = loadTemplateBytes();
   const output = await fillTemplateLocally(
     templateBytes,
     atTemplateDescriptor(),
@@ -404,7 +445,7 @@ test('fillTemplateLocally gera segunda aba MM-AAAA FCP preservando workbook, rel
 });
 
 test('fillTemplateLocally limpa linhas residuais na aba principal e na aba FCP', async () => {
-  const templateBytes = loadAtTemplateBytes();
+  const templateBytes = loadTemplateBytes();
   const output = await fillTemplateLocally(
     templateBytes,
     atTemplateDescriptor(),
@@ -445,7 +486,7 @@ test('fillTemplateLocally limpa linhas residuais na aba principal e na aba FCP',
 });
 
 test('fillTemplateLocally sem fcpRows gera aba unica e competencia existente nao duplica nomes', async () => {
-  const templateBytes = loadAtTemplateBytes();
+  const templateBytes = loadTemplateBytes();
   const singleOut = await fillTemplateLocally(
     templateBytes,
     atTemplateDescriptor(),
@@ -482,7 +523,7 @@ test('datas geradas usam formato brasileiro explícito, mantendo serial e prote�
     sampleMainRow({ data_entrada: '2026-11-16', data_emissao: '2026-11-13', numero_nota: '1002' }),
   ];
   const header = { razaoSocial: 'Teste', competencia: '11/2026', month: 11, year: 2026 };
-  const output = await fillTemplateLocally(loadAtTemplateBytes(), atTemplateDescriptor(), rows, header, rows);
+  const output = await fillTemplateLocally(loadTemplateBytes(), atTemplateDescriptor(), rows, header, rows);
   const entries = await readZip(output);
   const styles = parseXml(entries.get('xl/styles.xml')!, 'styles.xml');
   const formats = Array.from(styles.getElementsByTagNameNS(XML_NS, 'numFmt'));
@@ -504,7 +545,7 @@ test('datas geradas usam formato brasileiro explícito, mantendo serial e prote�
 test('RED. e percentual seguem a redução efetiva em cada linha, inclusive FCP e mapeamento legado', async () => {
   const template=atTemplateDescriptor();
   delete template.mapeamento_campos.columns.red;
-  const output=await fillTemplateLocally(loadAtTemplateBytes(),template,
+  const output=await fillTemplateLocally(loadTemplateBytes(),template,
     [sampleMainRow({reducao:0.41463,red:'n'}),sampleMainRow({reducao:0,red:'s'}),sampleMainRow({reducao:null,red:''})],
     {razaoSocial:'TESTE',competencia:'05/2026',month:5,year:2026},
     [sampleFcpRow({reducao:null,red:'S'}),sampleFcpRow({reducao:0.1,red:'N'})]);
