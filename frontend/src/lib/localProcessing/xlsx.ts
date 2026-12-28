@@ -704,6 +704,116 @@ function invoiceDueDate(row: LocalOutputRow): string | null {
   return new Date(Date.UTC(year, month, 25)).toISOString().slice(0, 10);
 }
 
+// Atualiza o resultado armazenado das fórmulas conhecidas do RP-158.
+// O Excel continua recalculando as fórmulas se o usuário alterar os valores.
+function refreshRp158Results(
+  doc: XMLDocument, sharedStrings: string[], rows: LocalOutputRow[], start: number,
+): void {
+  const cells = new Map(Array.from(doc.getElementsByTagNameNS(XML_NS, 'c'))
+    .map(cell => [cell.getAttribute('r') ?? '', cell]));
+  const formula = (ref: string) => cells.get(ref)?.getElementsByTagNameNS(XML_NS, 'f')[0];
+  const normalized = (value: string) => value.replace(/[\s$]/g, '').toUpperCase();
+  const matches = (ref: string, expression: string) =>
+    normalized(formula(ref)?.textContent ?? '') === normalized(expression);
+  function cache(ref: string, value: number) {
+    const cell = cells.get(ref);
+    if (!cell || !formula(ref) || !Number.isFinite(value)) return;
+    let result = cell.getElementsByTagNameNS(XML_NS, 'v')[0];
+    if (!result) {
+      result = createSpreadsheetElement(doc, 'v');
+      cell.appendChild(result);
+    }
+    cell.setAttribute('t', 'n');
+    result.textContent = String(value);
+  }
+  function raw(ref: string) {
+    const cell = cells.get(ref);
+    return cell ? getCellValue(cell, sharedStrings) : '';
+  }
+  function expressions(n: number): Record<string, string> {
+    const e = 'E' + n, f = 'F' + n, g = 'G' + n, h = 'H' + n;
+    const i = 'I' + n, j = 'J' + n, k = 'K' + n, l = 'L' + n, m = 'M' + n;
+    return {
+      H: `IF(${g}="",0,(IF(${g}="N",((${e}+${f})-(${e}*${j}%))/(1-(${i}/100)),IF(${g}="S",((${e}+${f})/(1-(${i}/100))),IF(${g}>0,((${e}+${f})-(${e}*${g}))/(1-(${i}/100)))))))`,
+      K: `${h}*${i}%`,
+      L: `${e}*${j}%`,
+      M: `IF(${g}="",0,IF(${g}="S",${h}*((${i}-${j})%),IF(${g}="N",${k}-${l},IF(${g}>0,${h}*((${i}-${j})%)))))`,
+      O: `${m}-N${n}`,
+    };
+  }
+  // O Excel salva H/K/L/M/O como fórmulas compartilhadas. Expandir somente
+  // grupos verticais reconhecidos integralmente, para permitir a edição de uma linha.
+  const groups = new Map<string, string[]>();
+  for (const [ref] of cells) {
+    const node = formula(ref);
+    const si = node?.getAttribute('si');
+    if (node?.getAttribute('t') === 'shared' && si != null) {
+      const members = groups.get(si) ?? [];
+      members.push(ref);
+      groups.set(si, members);
+    }
+  }
+  for (const members of groups.values()) {
+    const anchor = members.find(ref => formula(ref)?.getAttribute('ref'));
+    if (!anchor) continue;
+    const col = columnLetters(anchor), first = Number(anchor.slice(col.length));
+    const expected = expressions(first)[col];
+    const bounds = formula(anchor)?.getAttribute('ref')?.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+    if (!expected || first < start || !bounds || bounds[1] !== col || bounds[3] !== col
+      || Number(bounds[2]) !== first || !matches(anchor, expected)
+      || members.length !== Number(bounds[4]) - first + 1
+      || members.some(ref => columnLetters(ref) !== col || Number(ref.slice(col.length)) < first
+        || Number(ref.slice(col.length)) > Number(bounds[4]))) continue;
+    for (const ref of members) {
+      const node = formula(ref)!;
+      node.textContent = expressions(Number(ref.slice(col.length)))[col];
+      for (const attr of ['t', 'si', 'ref']) node.removeAttribute(attr);
+    }
+  }
+  const results = new Map<number, Record<string, number>>();
+  for (const [index, row] of rows.entries()) {
+    const n = start + index;
+    const e = 'E' + n, f = 'F' + n, g = 'G' + n, h = 'H' + n;
+    const i = 'I' + n, j = 'J' + n, k = 'K' + n, l = 'L' + n, m = 'M' + n;
+    const paid = 'N' + n, diff = 'O' + n;
+    const { H: baseFormula, M: dueFormula } = expressions(n);
+    // Não tocar em layouts ou fórmulas diferentes, mesmo que usem as mesmas colunas.
+    if (!matches(h, baseFormula) || !matches(k, `${h}*${i}%`)
+      || !matches(l, `${e}*${j}%`) || !matches(m, dueFormula) || !matches(diff, `${m}-${paid}`)) {
+      if (row.difal_ipi_na_base_icms) throw new Error('Modelo RP-158 sem fórmula compatível para o crédito com IPI.');
+      continue;
+    }
+    const flag = raw(g).trim().toUpperCase();
+    const contabil = Number(raw(e)), ipi = Number(raw(f));
+    const destino = Number(raw(i)) / 100, origem = Number(raw(j)) / 100;
+    const valorPago = Number(raw(paid));
+    const incluiIpi = row.difal_ipi_na_base_icms === true && flag === 'N';
+    const baseCredito = incluiIpi ? contabil + ipi : contabil;
+    if (incluiIpi) {
+      // Altera somente os dois precedentes de crédito desta linha; IPI continua em F.
+      formula(h)!.textContent = baseFormula.replace(`${e}*${j}%`, `(${e}+${f})*${j}%`);
+      formula(l)!.textContent = `(${e}+${f})*${j}%`;
+    }
+    const percentual = Number(flag);
+    const base = flag === '' ? 0 : (contabil + ipi - (flag === 'N' ? baseCredito * origem
+      : flag === 'S' ? 0 : contabil * percentual)) / (1 - destino);
+    const debito = base * destino;
+    const credito = baseCredito * origem;
+    const devido = flag === '' ? 0 : flag === 'N' ? debito - credito : base * (destino - origem);
+    const values = { E: contabil, F: ipi, H: base, K: debito, L: credito, M: devido, N: valorPago, O: devido - valorPago };
+    for (const col of ['H', 'K', 'L', 'M', 'O'] as const) cache(col + n, values[col]);
+    results.set(n, values);
+  }
+  // Só atualizar totalizadores se todas as linhas preenchidas forem reconhecidas.
+  if (results.size !== rows.length) return;
+  for (const [ref] of cells) {
+    const total = normalized(formula(ref)?.textContent ?? '').match(/^SUM\(([EFHKLMNO])(\d+):\1(\d+)\)$/);
+    if (!total || total[2] !== String(start) || Number(total[3]) < start + rows.length - 1
+        || Number(ref.slice(1)) <= Number(total[3])) continue;
+    cache(ref, Array.from(results.values()).reduce((sum, values) => sum + (values[total[1]] ?? 0), 0));
+  }
+}
+
 function fillWorksheetDoc(params: {
   doc: XMLDocument;
   sharedStrings: string[];
@@ -1092,6 +1202,7 @@ export async function fillTemplateLocally(
     formatDate,
     dateOffset,
   });
+  if (rp158) refreshRp158Results(mainDoc, sharedStrings, exportRows, startRow);
   entries.set(selected.path, serializeXml(mainDoc));
 
   const hasFcp = Boolean(fcpRows && fcpRows.length > 0);

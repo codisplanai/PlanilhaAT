@@ -517,3 +517,43 @@ test('vencimento por emissão da NF-e, sem alterar fórmulas, fretes ou colunas 
     assert.equal(value(8), expected ? '' : '40000');
   }
 });
+
+test('RP-158 calcula DIFAL do Simples e crédito com IPI, inclusive fórmulas compartilhadas e total em cache', async () => {
+  const path = 'xl/worksheets/sheet1.xml';
+  const entries = await readZip(createPagoAntecipadamenteXlsx());
+  const formulas = {
+    H: 'IF(G4="",0,(IF(G4="N",((E4+F4)-(E4*J4%))/(1-(I4/100)),IF(G4="S",((E4+F4)/(1-(I4/100))),IF(G4&gt;0,((E4+F4)-(E4*G4))/(1-(I4/100)))))))',
+    K: 'H4*I4%', L: 'E4*J4%',
+    M: 'IF(G4="",0,IF(G4="S",H4*((I4-J4)%),IF(G4="N",K4-L4,IF(G4&gt;0,H4*((I4-J4)%)))))',
+    O: 'M4-N4',
+  };
+  const row = (n: number) => '<row r="' + n + '">' + Object.entries(formulas).map(([col, f], si) =>
+    '<c r="' + col + n + '"><f t="shared" si="' + si + '"' + (n === 4
+      ? ' ref="' + col + '4:' + col + '5">' + f + '</f>' : '/>') + '<v>0</v></c>').join('') + '</row>';
+  entries.set(path, new TextEncoder().encode(
+    '<worksheet xmlns="' + XML_NS + '"><sheetData><row r="2"><c r="A2"/></row>' + row(4) + row(5)
+    + '<row r="6"><c r="M6"><f>SUM(M4:M5)</f><v>0</v></c></row></sheetData></worksheet>',
+  ));
+  const rows = [
+    { numero_nota: '1551', v_total: 419.26, ipi_despesas: 0, a_dst: .205, a_ori: .07, aliq_simples: 'S' },
+    { numero_nota: '28892*', v_total: 473.82, ipi_despesas: 12.20, a_dst: .205, a_ori: .04, aliq_simples: 'N', difal_ipi_na_base_icms: true },
+  ] as import('../src/types/localProcessing.ts').LocalOutputRow[];
+  const output = await fillTemplateLocally(writeZip(entries), {
+    id: 1, tipo: 'difal', versao: 1, arquivo_hash: 'test',
+    mapeamento_campos: { start_row: 4, aliquota_format: 'percent_number', columns: { numero_nota: 'D', v_total: 'E', ipi_despesas: 'F', aliq_simples: 'G', a_dst: 'I', a_ori: 'J' } },
+  }, rows, { razaoSocial: 'Teste', competencia: '11/2026', month: 11, year: 2026 });
+  const out = await readZip(output);
+  const cells = Array.from(parseXml(out.get(path)!, path).getElementsByTagNameNS(XML_NS, 'c'));
+  const cell = (ref: string) => cells.find(c => c.getAttribute('r') === ref)!;
+  const formula = (ref: string) => cell(ref).getElementsByTagNameNS(XML_NS, 'f')[0]?.textContent;
+  const amount = (ref: string) => Math.round(Number(getCellValue(cell(ref), [])) * 100) / 100;
+  assert.equal(amount('M4'), 71.20);
+  assert.equal(amount('E5'), 461.62);
+  assert.equal(amount('F5'), 12.20);
+  assert.equal(amount('L5'), 18.95);
+  assert.equal(amount('M5'), 98.34);
+  assert.equal(amount('M6'), 169.54);
+  assert.equal(formula('L4'), 'E4*J4%');
+  assert.equal(formula('L5'), '(E5+F5)*J5%');
+  assert.equal(formula('M6'), 'SUM(M4:M5)');
+});

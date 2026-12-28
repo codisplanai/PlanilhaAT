@@ -120,6 +120,12 @@ class SimpleDocument extends SimpleElement {
 export function installDomParserPolyfill(): void {
   globalThis.DOMParser = class MockDOMParser {
     parseFromString(text: string, _type: string) {
+      const decode = (value: string) => value.replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);/g, (entity) => {
+        const named: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" };
+        if (named[entity]) return named[entity];
+        const code = entity.startsWith('&#x') ? parseInt(entity.slice(3, -1), 16) : Number(entity.slice(2, -1));
+        return String.fromCodePoint(code);
+      });
       const clean = text.replace(/<\?xml[\s\S]*?\?>/, '').trim();
       const tokenRegex = /<([a-zA-Z0-9_:]+)([^>]*?)(\/?>)|<\/([a-zA-Z0-9_:]+)>|([^<]+)/g;
       const attrRegex = /([a-zA-Z0-9_:]+)="([^"]*)"/g;
@@ -152,7 +158,7 @@ export function installDomParserPolyfill(): void {
         } else if (textContent) {
           const trimmed = textContent.trim();
           if (trimmed && stack.length > 0) {
-            stack[stack.length - 1].textContent += trimmed;
+            stack[stack.length - 1].textContent += decode(trimmed);
           }
         }
       }

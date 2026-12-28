@@ -102,7 +102,7 @@ import {
 } from './sources.ts';
 import { selectTemplateForRows } from './templateSelection.ts';
 import { missingXmlSummary } from './missingXmlSummary.ts';
-import { fillTemplateLocally } from './xlsx.ts';
+import { fillTemplateLocally, parseDateString } from './xlsx.ts';
 import { buildSpreadsheetFilename } from './filename.ts';
 import { shouldExcludeStItemFromTributaria, ST_TRIBUTARIA_EXCLUSION_REASON } from './stTributariaExclusion.ts';
 
@@ -397,7 +397,7 @@ function resolveConvenioAndRatesForItem(params: {
     : rate;
   // Somente fornecedor Simples sem pICMS em operação interestadual.
   // A taxa é referência de origem, e não um crédito destacado no XML.
-  // Não se aplica à planilha de DIFAL.
+  // A referência também compõe o diferencial da NF-e do Simples no DIFAL.
   const isDifal = isDifalDestination(destination);
   // Sem pICMS destacado, a alíquota de crédito autorizada nas Informações
   // Complementares (fornecedor do Simples) vale como A.ORI em todas as planilhas
@@ -418,18 +418,18 @@ function resolveConvenioAndRatesForItem(params: {
       aviso: `Item ${item.itemNumero}: A.ORI de ${ratePct}% obtida das Informações Complementares da NF-e (crédito de ICMS autorizado pelo fornecedor), sem pICMS destacado no item.`,
     });
   }
-  const reference = isDifal || aOriInfCompl
+  const reference = aOriInfCompl
     ? { rate: 0, inferred: false }
     : resolveSimpleOriginReference(note, item, context.empresa.uf, Boolean(convenio?.applied));
-  const referenceRate = isDifal ? 0 : reference.rate;
+  const referenceRate = reference.rate;
   const resolvedAOri = isDifal
-    ? (aOriHighlighted ? documentAOri : 0)
+    ? (aOriHighlighted ? documentAOri : referenceRate)
     : (convenio?.applied ? Number(convenio.aOri) : (aOriInfCompl ? infComplRate : referenceRate));
   const originRate = art3fAplicado
     ? { aOri: item.aOri, limited: false, fixed: false, limitWaived: false }
     : resolveOriginRate(context, destination, resolvedAOri, effectiveADst, effectiveRate.origem);
-  const aOri = isDifal ? (aOriHighlighted ? originRate.aOri : 0) : originRate.aOri;
-  const aOriInferredSimples = !isDifal && reference.inferred && !originRate.fixed;
+  const aOri = isDifal && !aOriHighlighted && !reference.inferred ? 0 : originRate.aOri;
+  const aOriInferredSimples = reference.inferred && !originRate.fixed;
   if (aOriInferredSimples) {
     const ratePct = (referenceRate * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
     warnings.push({
@@ -532,6 +532,12 @@ function consolidateNoteGroups(params: {
     // DIFAL: o total já contém o IPI; vBC do documento pode contê-lo também.
     // A base econômica sem IPI não altera a base por dentro calculada pelo modelo.
     if (isDifal) base = roundCurrency(vTotal - ipi);
+    // Só incluir IPI no crédito quando o XML comprova a base integral.
+    // Bases reduzidas e valores inferidos do SPED mantêm a política anterior.
+    const difalIpiNaBaseIcms = isDifal && note.origemExtracao !== 'sped'
+      && ipi > 0 && !reducedBaseEvidence && Math.abs(originalBaseXml - vTotal) < 0.011
+      && group.items.every(item => Number(item.baseCalculoXml) > 0);
+
 
     if (vTotal <= 0) {
       ignored.push(ignoredNote(note, `Valor total zerado ou sem valor comercial (R$ ${vTotal.toFixed(2)}).`));
@@ -580,6 +586,7 @@ function consolidateNoteGroups(params: {
       vTotal,
       baseCalculo: base,
       ipiDespesas: ipi,
+      difalIpiNaBaseIcms,
       aOri: group.aOri,
       aDst: group.aDst,
       mva,
@@ -709,6 +716,7 @@ function consolidateNoteGroups(params: {
       a_ori_original: String(group.aOriOriginal),
       a_ori_inferida_simples: group.aOriInferredSimples,
       a_ori_destacada: group.aOriHighlighted,
+      difal_ipi_na_base_icms: difalIpiNaBaseIcms,
       a_ori_inf_compl: group.aOriInfCompl,
       p_cred_sn: group.pCredSN.length ? group.pCredSN : null,
       convenio_52_91_aplicado: group.convenio5291Applied,
@@ -770,7 +778,8 @@ function consolidateNoteGroups(params: {
       reducao: group.reducao,
       red: TAX_SUBSTITUTION_DESTINATIONS.has(group.destination) ? (group.reducao != null && group.reducao > 0 ? 'S' : 'N') : '',
       aliq_simples: aliqSimples,
-      a_ori: isDifalDestination(group.destination) && !group.aOriHighlighted ? null : group.aOri,
+      difal_ipi_na_base_icms: difalIpiNaBaseIcms,
+      a_ori: isDifalDestination(group.destination) && !group.aOriHighlighted && !group.aOriInferredSimples ? null : group.aOri,
       a_dst: group.aDst,
       debito: calculation.debito,
       credito: calculation.credito,
@@ -886,6 +895,20 @@ async function generateOutputArtifacts(params: {
     );
   }
   return artifacts;
+}
+
+export interface DifalEntryPending {
+  key: string;
+  number: string;
+  issued: string;
+}
+export class DifalEntryReviewRequired extends Error {
+  readonly notes: DifalEntryPending[];
+  constructor(notes: DifalEntryPending[]) {
+    super('Confirme as datas de entrada disponíveis das NF-e destinadas ao DIFAL antecipado.');
+    this.name = 'DifalEntryReviewRequired';
+    this.notes = notes;
+  }
 }
 
 export async function processFiscalLocally(
@@ -1145,6 +1168,17 @@ export async function processFiscalLocally(
     if (!entryDate && note.origemExtracao === 'sped' && note.dataEntrada) {
       entryDate = note.dataEntrada;
       entryOrigin = 'sped_fiscal';
+    }
+
+    if (!entryDate && /^\d{44}$/.test(note.chaveAcesso ?? '')) {
+      const supplied = request.difalEntryDates?.[note.chaveAcesso];
+      if (supplied) {
+        const parsed = parseDateString(supplied);
+        const issued = parseDateString(note.dataEmissao);
+        if (!parsed || !issued || parsed < issued) throw new Error(`NF-e ${note.numeroNota}: data de entrada inválida.`);
+        entryDate = parsed;
+        entryOrigin = 'manual';
+      }
     }
 
     const confirmedEntry = note.origemExtracao === 'sped' || Boolean(entryDate);
@@ -1599,6 +1633,18 @@ export async function processFiscalLocally(
   }
   for (const rows of Object.values(rowsByDestination)) if (rows) sortRowsByEntryAndNumber(rows);
   for (const rows of Object.values(fcpRowsByDestination)) if (rows) sortRowsByEntryAndNumber(rows);
+
+  if (request.reviewDifalEntryDates) {
+    const pendingEntries = new Map<string, DifalEntryPending>();
+    for (const row of rowsByDestination.difal_antecipado ?? []) {
+      const key = row.chave_acesso ?? '';
+      const issued = parseDateString(row.data_emissao);
+      if (!/^\d{44}$/.test(key) || key.slice(20,22) !== '55' || !issued
+        || Object.prototype.hasOwnProperty.call(request.difalEntryDates ?? {}, key)) continue;
+      pendingEntries.set(key, { key, number: row.numero_nota.replace(/\*/g, ''), issued });
+    }
+    if (pendingEntries.size) throw new DifalEntryReviewRequired(Array.from(pendingEntries.values()));
+  }
 
   // O controle não é apuração: não conta como "há o que recolher".
   const controlRows = rowsByDestination[CONTROLE_DESTINATION]?.length ?? 0;
