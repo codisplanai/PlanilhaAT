@@ -484,3 +484,36 @@ test('todos os destinos mantêm dia, mês e ano com separadores literais nos cal
     }
   }
 });
+
+test('vencimento por emissão da NF-e, sem alterar fórmulas, fretes ou colunas alheias', async () => {
+  const path = 'xl/worksheets/sheet1.xml';
+  const entries = await readZip(createPagoAntecipadamenteXlsx());
+  const original = new TextDecoder().decode(entries.get(path)!);
+  for (const [col, label, expected] of [
+    ['U', 'DATA VENC.', true], ['Q', 'DATA VENC. DAE', true],
+    ['P', 'Data de vencimento', true], ['U', 'Data de pagamento', false],
+  ] as const) {
+    const sheet = original.replace('<row r="3">', `<row r="3"><c r="${col}3" t="inlineStr"><is><t>${label}</t></is></c>`)
+      .replace('<row r="6">', `<row r="6"><c r="${col}6"><f>C6+30</f></c>`)
+      .replace('<row r="8">', `<row r="8"><c r="${col}8"><v>40000</v></c>`);
+    entries.set(path, new TextEncoder().encode(sheet));
+    const rows = ['2026-11-30T23:59:59-03:00', '31/12/2026', '2026-11-02', '2026-11-03']
+      .map((data_emissao, i) => ({
+        numero_nota: String(100 + i), data_emissao, data_entrada: '2027-01-01',
+        descricao: i === 3 ? 'CT-e 103' : 'Produto',
+      } as import('../src/types/localProcessing.ts').LocalOutputRow));
+    const output = await fillTemplateLocally(writeZip(entries), {
+      id: 1, tipo: 'antecipacao_tributaria_antecipado', versao: 1, arquivo_hash: 'test',
+      mapeamento_campos: { start_row: 4, columns: { numero_nota: 'D', data_entrada: 'B' } },
+    }, rows, { razaoSocial: 'Teste', competencia: '01/2026', month: 1, year: 2026 });
+    const out = await readZip(output);
+    const cells = Array.from(parseXml(out.get(path)!, 'dados').getElementsByTagNameNS(XML_NS, 'c'));
+    const find = (row: number) => cells.find(c => c.getAttribute('r') === col + row);
+    const value = (row: number) => find(row) ? getCellValue(find(row)!, []) : '';
+    assert.equal(value(4), expected ? String(isoToExcelSerial('2026-12-25')) : '');
+    assert.equal(value(5), expected ? String(isoToExcelSerial('2027-01-25')) : '');
+    assert.equal(find(6)?.getElementsByTagNameNS(XML_NS, 'f')[0]?.textContent, 'C6+30');
+    assert.equal(value(7), '');
+    assert.equal(value(8), expected ? '' : '40000');
+  }
+});
