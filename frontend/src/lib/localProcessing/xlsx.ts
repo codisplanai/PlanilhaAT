@@ -678,6 +678,32 @@ export function writeFiscalDate(
   formatDate(cell);
 }
 
+function dueDateColumn(
+  doc: XMLDocument, sharedStrings: string[], startRow: number, mapping: Record<string, string>,
+): string | undefined {
+  const header = Array.from(doc.getElementsByTagNameNS(XML_NS, 'row'))
+    .find(row => Number(row.getAttribute('r')) === startRow - 1);
+  if (!header) return;
+  const matches = Array.from(header.getElementsByTagNameNS(XML_NS, 'c'))
+    .filter(cell => /^(?:(?:data|dt)(?:de)?)?venc(?:to|imento)?(?:do)?(?:dae)?$/.test(
+      headerToken(getCellValue(cell, sharedStrings)),
+    ));
+  if (matches.length !== 1) return;
+  const column = columnLetters(matches[0].getAttribute('r') ?? '');
+  if (column && !Object.values(mapping).some(value => value.toUpperCase() === column)) return column;
+}
+
+function invoiceDueDate(row: LocalOutputRow): string | null {
+  // O gerador também recebe linhas de frete (CT-e), sem vencimento de NF-e.
+  const model = row.chave_acesso?.slice(20, 22);
+  if (!row.numero_nota || model === '57' || model === '67' || /^CT-e\s/i.test(row.descricao ?? '')) return null;
+  const issued = parseDateString(row.data_emissao ?? '');
+  if (!issued) return null;
+  const [year, month] = issued.split('-').map(Number);
+  // Em Date.UTC o mês começa em zero. O mês da emissão em base 1 aponta para o seguinte.
+  return new Date(Date.UTC(year, month, 25)).toISOString().slice(0, 10);
+}
+
 function fillWorksheetDoc(params: {
   doc: XMLDocument;
   sharedStrings: string[];
@@ -694,6 +720,7 @@ function fillWorksheetDoc(params: {
   const sheetData = doc.getElementsByTagNameNS(XML_NS, 'sheetData')[0];
   if (!sheetData) throw new Error('Template sem área de dados.');
 
+  const dueColumn = dueDateColumn(doc, sharedStrings, startRow, columnsMapping);
   const headerRowIndex = Number.parseInt(headerCell.replace(/^[A-Z]+/i, ''), 10);
   const headerRow = ensureRow(doc, sheetData, headerRowIndex);
   writeCell(doc, ensureCell(doc, headerRow, headerCell.toUpperCase()), 'header', headerText(header), 'decimal');
@@ -701,6 +728,10 @@ function fillWorksheetDoc(params: {
   rows.forEach((source, index) => {
     const rowIndex = startRow + index;
     const row = ensureRow(doc, sheetData, rowIndex);
+    if (dueColumn) {
+      const cell = ensureCell(doc, row, cellRef(dueColumn, rowIndex));
+      writeFiscalDate(doc, cell, invoiceDueDate(source), formatDate, params.dateOffset);
+    }
     const sourceRecord = { ...source } as unknown as Record<string, unknown>;
     if (columnsMapping.mva && columnsMapping.reducao && columnsMapping.red) {
       const reduction = source.reducao;
@@ -744,6 +775,7 @@ function fillWorksheetDoc(params: {
       .filter(([field]) => field !== 'item_index')
       .map(([, column]) => column.toUpperCase()),
   );
+  if (dueColumn) clearableColumns.add(dueColumn);
   clearResidualRows(sheetData, startRow + rows.length, clearableColumns, sharedStrings);
 }
 
