@@ -11,6 +11,7 @@ export function calculateTax(
     vTotal: number;
     baseCalculo: number;
     ipiDespesas: number;
+    difalIpiNaBaseIcms?: boolean;
     aOri: number;
     aDst: number;
     mva?: number;
@@ -82,6 +83,7 @@ export function calculateTax(
     const divisor = 1 - dstRate > 0 ? 1 - dstRate : 1;
     // O valor contábil do RP-158 é o total da operação sem IPI.
     const vContabil = roundCurrency(vTotal - ipiDespesas);
+    const baseCredito = input.difalIpiNaBaseIcms ? vTotal : vContabil;
     let baseSt: number;
     let debito: number;
     let credito: number;
@@ -101,9 +103,9 @@ export function calculateTax(
       debito = roundCurrency(baseSt * dstRate);
       credito = debito - valorDevido;
     } else {
-      baseSt = (vTotal - vContabil * oriRate) / divisor;
+      baseSt = (vTotal - baseCredito * oriRate) / divisor;
       debito = roundCurrency(baseSt * dstRate);
-      credito = roundCurrency(vContabil * oriRate);
+      credito = roundCurrency(baseCredito * oriRate);
       valorDevido = debito - credito;
     }
 
