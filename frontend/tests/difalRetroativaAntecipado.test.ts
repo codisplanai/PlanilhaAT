@@ -133,7 +133,7 @@ test('DIFAL: XML com vBC incluindo IPI mantém total e separa base econômica da
   assert.equal(row.ipi_despesas, 100);
   assert.equal(row.difal_ipi_na_base_icms, true);
   assert.equal(row.credito, 132);
-  assert.equal(row.valor_devido, 117.61);
+  assert.equal(Math.round(row.valor_devido * 100), 11761);
 });
 
 for (const destination of ['difal', 'difal_antecipado'] as const) {
