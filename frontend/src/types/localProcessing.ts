@@ -169,6 +169,8 @@ export interface LocalProcessingRequest {
   approvedRecipientExclusions?: ReadonlySet<string>;
   ignoreMissingCteNotes?: boolean;
   reviewPendingMva?: boolean;
+  reviewDifalEntryDates?: boolean;
+  difalEntryDates?: Record<string, string | null>;
   mvaDecisions?: Record<string, MvaDecision>;
   reviewPendingArt3F?: boolean;
   art3fDecisions?: Record<string, Art3FDecision>;
@@ -196,6 +198,7 @@ export interface LocalOutputRow {
   reducao?: number | null;
   red?: string;
   aliq_simples: string;
+  difal_ipi_na_base_icms?: boolean;
   a_ori: number | null;
   /** Opcional só na planilha de controle (ausente se não houver regra de alíquota). */
   a_dst?: number;
