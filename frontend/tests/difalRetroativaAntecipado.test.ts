@@ -120,7 +120,7 @@ test('pré-análise do Simples não lista bonificação retroativa', async () =>
   assert.ok(!result.preAnalysis.notas_bonificacao.some((nota) => nota.chave_acesso === CHAVE_970));
 });
 
-test('DIFAL: XML com vBC incluindo IPI mantém total e separa a base econômica', async () => {
+test('DIFAL: XML com vBC incluindo IPI mantém total e separa base econômica da base do crédito', async () => {
   const xml = xmlNfe('901', CHAVE_901, '1000.00', '2026-01-10', '6556')
     .replace('<vNF>1000.00</vNF>', '<vIPI>100.00</vIPI><vNF>1100.00</vNF>')
     .replaceAll('<vBC>1000.00</vBC>', '<vBC>1100.00</vBC>')
@@ -131,7 +131,9 @@ test('DIFAL: XML com vBC incluindo IPI mantém total e separa a base econômica'
   assert.equal(row.v_total, 1100);
   assert.equal(row.base_calculo, 1000);
   assert.equal(row.ipi_despesas, 100);
-  assert.equal(row.credito, 120);
+  assert.equal(row.difal_ipi_na_base_icms, true);
+  assert.equal(row.credito, 132);
+  assert.equal(Math.round(row.valor_devido * 100), 11761);
 });
 
 for (const destination of ['difal', 'difal_antecipado'] as const) {
@@ -141,6 +143,10 @@ for (const destination of ['difal', 'difal_antecipado'] as const) {
     assert.equal(normal.credito, 120);
     assert.equal(normal.detalhes.base_st, 1232.7);
     assert.equal(normal.debito, 252.7);
+    const integral = calculateTax(destination, { ...input, difalIpiNaBaseIcms: true });
+    assert.equal(integral.credito, 132);
+    assert.equal(integral.detalhes.base_st, 1217.61);
+    assert.equal(integral.debito, 249.61);
     const simples = calculateTax(destination, { ...input, aliqSimples: 'S' });
     assert.equal(simples.detalhes.base_st, 1383.65);
     const numerico = calculateTax(destination, { ...input, aliqSimples: '3.59' });

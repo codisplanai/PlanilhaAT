@@ -33,7 +33,7 @@ import {
 } from '../../lib/localProcessing/artifactStore';
 import { EntryMappingRequired, type EntryMapping } from '../../lib/localProcessing/xlsx';
 import { RecipientReviewRequired } from '../../lib/localProcessing/preAnalysis';
-import { processFiscalLocally } from '../../lib/localProcessing/processor';
+import { processFiscalLocally, DifalEntryReviewRequired } from '../../lib/localProcessing/processor';
 import { matchesEmpresaSearch } from '../../lib/empresaFilter';
 import { getMonthPeriod } from '../../lib/periods';
 import { runtimeConfig } from '../../lib/runtimeConfig';
@@ -145,12 +145,14 @@ export function useNovaSolicitacaoPage() {
   // Protege contra clique duplo: ``isProcessing`` só vale a partir do próximo
   // render e não impede duas chamadas disparadas no mesmo quadro.
   const processingGuardRef = useRef(false);
-  const [inputReview, setInputReview] = useState<EntryMappingRequired | RecipientReviewRequired | null>(null);
+  const [inputReview, setInputReview] = useState<EntryMappingRequired | RecipientReviewRequired | DifalEntryReviewRequired | null>(null);
+  const difalEntryDatesRef = useRef<Record<string, string | null>>({});
   const mappingRef = useRef<EntryMapping | undefined>(undefined);
   const approvedExclusionsRef = useRef(new Set<string>());
   const resetInputReview = () => {
     setInputReview(null);
     mappingRef.current = undefined;
+    difalEntryDatesRef.current = {};
     approvedExclusionsRef.current.clear();
   };
   // Identifica a solicitação já criada para o mesmo contexto. Sem isso, cada
@@ -268,6 +270,8 @@ export function useNovaSolicitacaoPage() {
         usoConsumoDecisions: usoConsumoDecisionsRef.current,
         convenio5291Decisions: convenio5291Decisions ?? convenioDecisionsRef.current,
         reviewPendingMva: true,
+        reviewDifalEntryDates: true,
+        difalEntryDates: difalEntryDatesRef.current,
         reviewPendingArt3F: true,
         art3fDecisions: art3fDecisionsRef.current,
         mvaDecisions: mvaDecisionsRef.current,
@@ -477,12 +481,14 @@ export function useNovaSolicitacaoPage() {
     try {
       await action();
     } catch (error) {
-      if (error instanceof EntryMappingRequired || error instanceof RecipientReviewRequired) {
+      if (error instanceof EntryMappingRequired || error instanceof RecipientReviewRequired || error instanceof DifalEntryReviewRequired) {
         if (diagnostic) diagnostic.attempt.status = 'aguardando_decisao';
         if (error instanceof RecipientReviewRequired) {
           diagnostic?.stage('validacao', 'Revisão de destinatários divergentes.', {
             divergencias: error.issues.length, podeContinuar: error.canContinue,
           });
+        } else if (error instanceof DifalEntryReviewRequired) {
+          diagnostic?.stage('validacao', 'Aguardando confirmação opcional de datas de entrada.', { quantidade: error.notes.length });
         } else {
           diagnostic?.stage('leitura', 'Aguardando mapeamento das colunas da planilha contábil.');
         }
@@ -665,7 +671,7 @@ export function useNovaSolicitacaoPage() {
     'Revisão interrompida para corrigir os arquivos.', () => setCurrentStep(3),
   );
 
-  const confirmInputReview = async (mapping?: EntryMapping) => {
+  const confirmInputReview = async (mapping?: EntryMapping, dates?: Record<string, string | null>) => {
     if (!inputReview || !solicitacaoIdAtiva) return;
     const diagnostic = activeDiagnosticRef.current;
     if (inputReview instanceof RecipientReviewRequired) {
@@ -673,6 +679,12 @@ export function useNovaSolicitacaoPage() {
       approvedExclusionsRef.current = new Set(inputReview.issues.map(({ id }) => id));
       diagnostic?.stage('validacao', 'Exclusão de NF-e com destinatário divergente confirmada.', {
         quantidade: inputReview.issues.length,
+      });
+    } else if (inputReview instanceof DifalEntryReviewRequired) {
+      if (!dates) return;
+      difalEntryDatesRef.current = { ...difalEntryDatesRef.current, ...dates };
+      diagnostic?.stage('validacao', 'Datas de entrada confirmadas pelo usuário.', {
+        quantidade: Object.values(dates).filter(Boolean).length,
       });
     } else {
       if (!mapping) return;

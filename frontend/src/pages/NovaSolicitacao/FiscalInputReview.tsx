@@ -3,6 +3,7 @@ import { FileSpreadsheet, TriangleAlert } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { fiscalConfirm, fiscalWarning } from '../../components/ui/FiscalModalVisuals';
+import { DifalEntryReviewRequired } from '../../lib/localProcessing/processor';
 import { RecipientReviewRequired } from '../../lib/localProcessing/preAnalysis';
 import {
   mappedEntryRecords, suggestEntryColumns,
@@ -10,12 +11,12 @@ import {
 } from '../../lib/localProcessing/xlsx';
 
 interface Props {
-  review: EntryMappingRequired | RecipientReviewRequired;
+  review: EntryMappingRequired | RecipientReviewRequired | DifalEntryReviewRequired;
   company: string;
   cnpj: string;
   busy: boolean;
   onCancel: () => void;
-  onConfirm: (mapping?: EntryMapping) => void;
+  onConfirm: (mapping?: EntryMapping, dates?: Record<string, string | null>) => void;
 }
 
 function documentLabel(value: string) {
@@ -24,6 +25,7 @@ function documentLabel(value: string) {
 
 export function FiscalInputReview(props: Props) {
   const { review, company, cnpj, busy, onCancel, onConfirm } = props;
+  if (review instanceof DifalEntryReviewRequired) return <DifalEntryReview {...props} review={review} />;
   if (!(review instanceof RecipientReviewRequired)) {
     return <EntryReview {...props} sheets={review.sheets} />;
   }
@@ -155,6 +157,41 @@ function EntryReview({ sheets, busy, onCancel, onConfirm }: Props & { sheets: En
           </div>)}
         </div>}
       </div>
+    </Modal>
+  );
+}
+
+
+function DifalEntryReview({ review, busy, onCancel, onConfirm }: Props & { review: DifalEntryReviewRequired }) {
+  const [dates, setDates] = useState<Record<string, string>>({});
+  const dateLabel = (value: string) => value.split('-').reverse().join('/');
+  const invalid = review.notes.some(note => dates[note.key] && dates[note.key] < note.issued);
+  return (
+    <Modal isOpen onClose={onCancel} maxWidth="2xl" title="Confirme as datas de entrada"
+      subtitle="NF-e sem registro de entrada na apuração" fiscalHeader={{ icon: <FileSpreadsheet /> }}
+      footer={<div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="outline" disabled={busy} onClick={onCancel}>Voltar e corrigir arquivos</Button>
+        <Button className={fiscalConfirm} disabled={busy || invalid} onClick={() =>
+          onConfirm(undefined, Object.fromEntries(review.notes.map(note => [note.key, dates[note.key] || null])))}>
+          Continuar apuração
+        </Button>
+      </div>}>
+      <p className="mb-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950">
+        Informe apenas as datas de entrada já confirmadas. Notas sem data permanecerão na planilha de DIFAL antecipado.
+        As datas preenchidas valem somente para esta solicitação.
+      </p>
+      <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white max-h-96 overflow-auto">
+        {review.notes.map(note => <li key={note.key} className="flex flex-wrap items-center justify-between gap-3 p-3">
+          <div><strong>NF-e {note.number}</strong><p className="text-sm text-slate-600">Emissão {dateLabel(note.issued)}</p>
+            <p className="text-xs text-slate-500">Chave final {note.key.slice(-12)}</p></div>
+          <label className="text-sm font-medium text-slate-800">Data de entrada
+            <input type="date" min={note.issued} value={dates[note.key] ?? ''}
+              className="block rounded-md border border-slate-300 p-2 mt-1"
+              onChange={event => setDates(previous => ({ ...previous, [note.key]: event.target.value }))} />
+          </label>
+        </li>)}
+      </ul>
+      {invalid && <p role="alert" className="mt-2 text-sm text-red-700">A data de entrada não pode ser anterior à emissão.</p>}
     </Modal>
   );
 }
