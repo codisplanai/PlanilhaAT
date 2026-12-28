@@ -60,14 +60,16 @@ test('DIFAL do Simples usa o crédito autorizado em Informações Complementares
   assert.ok(result.avisosAvaliacao.some((a) => a.aviso.includes('Informações Complementares')));
 });
 
-test('DIFAL do Simples sem a frase de crédito mantém A.ORI vazia', async () => {
+test('DIFAL do Simples sem a frase de crédito usa a referência interestadual e mantém S', async () => {
   const result = await processar(buildContext(), {
     sped: spedJaneiro([NOTA]),
     xmls: [['901.xml', xmlSimples(INF_CPL_SEM_CREDITO)]],
   });
   const row = result.rowsByDestination.difal?.[0];
   assert.ok(row, 'esperava linha de DIFAL');
-  assert.equal(row.a_ori, null);
+  assert.equal(row.a_ori, 0.07);
+  assert.equal(row.aliq_simples, 'S');
+  assert.equal(result.notasProcessadas[0].metadados_extras.a_ori_inferida_simples, true);
   assert.equal(result.notasProcessadas[0].metadados_extras.a_ori_inf_compl, false);
 });
 
