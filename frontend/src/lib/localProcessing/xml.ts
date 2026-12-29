@@ -28,9 +28,9 @@ function number(parent: Element | null | undefined, name: string): number {
  */
 export function extractCreditRateFromInfCpl(infCpl: string | null | undefined): number | null {
   if (!infCpl) return null;
-  const normalized = infCpl.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const normalized = infCpl.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ');
   const match = normalized.match(/aliquota\s+(?:para\s+)?credito\s+(?:de\s+)?icms\D{0,40}?(\d{1,3}(?:[.,]\d{1,4})?)\s*%/)
-    ?? normalized.match(/\bpermite\s+o\s+aproveitamento\s+de\s+credito\s+fiscal\s+(?:de\s+)?icms\s+referente\s+(?:ao\s+)?percentual\s+(?:de\s+)?aliquota\s*[:=-]?\s*(\d{1,3}(?:[.,]\d{1,4})?)\s*%/);
+    ?? normalized.match(/(?<!\bnao\s)(?<!\bnao\sse\s)\bpermite\s+o\s+aproveitamento\s+de\s+credito\s+(?:fiscal\s+)?(?:de\s+|do\s+)?icms(?:\s+no\s+valor\s+de\s+(?:r\$\s*)?[\d.]+(?:,\d{2})?)?[,;]?\s+(?:correspondente|referente|equivalente)\s+(?:ao?\s+)?(?:percentual|aliquota)\b\s*(?:de\s+)?(?:aliquota\b\s*)?[:=]?\s*(\d{1,3}(?:[.,]\d{1,4})?)\s*%/);
   if (!match) return null;
   const percent = Number(match[1].replace(',', '.'));
   if (!Number.isFinite(percent) || percent <= 0 || percent > 100) return null;
