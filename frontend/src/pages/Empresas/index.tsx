@@ -31,7 +31,7 @@ export const EmpresasPage: React.FC = () => {
   const isAdmin = outlet?.user?.role === 'admin';
 
   const {
-    empresasQuery: { isLoading, error },
+    empresasQuery: { isLoading, error, data: empresas = [] },
     perfisQuery: { error: perfisError },
     perfis,
     filteredEmpresas,
@@ -79,15 +79,31 @@ export const EmpresasPage: React.FC = () => {
     isSaving,
   } = useEmpresasPage();
 
+  const [status, setStatus] = React.useState('');
+  const [discardOpen, setDiscardOpen] = React.useState(false);
+  const changed = React.useRef(false);
+  const visible = filteredEmpresas.filter(empresa => !status || empresa.ativo === (status === 'ativa'));
+  const hasFilters = Boolean(searchTerm || ufFilter || status);
+  const resetFilters = () => {
+    setSearchTerm('');
+    setUfFilter('');
+    setStatus('');
+  };
+  const closeEditor = () => {
+    if (isSaving) return;
+    if (changed.current) setDiscardOpen(true);
+    else handleCloseModal();
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         icon={<Building2 className="w-5 h-5 text-blue-700" />}
-        title="Empresas Clientes"
-        description="Gerenciamento das empresas atendidas pelo escritório contábil e vinculação aos perfis fiscais"
+        title="Empresas"
+        description="Consulte cadastros, perfis fiscais e termos de acordo."
         action={
-          <Button onClick={handleOpenCreateModal} leftIcon={<Plus className="w-4 h-4" />}>
-            Cadastrar Empresa
+          <Button onClick={() => { changed.current = false; handleOpenCreateModal(); }} leftIcon={<Plus className="w-4 h-4" />}>
+            Nova empresa
           </Button>
         }
       />
@@ -115,16 +131,16 @@ export const EmpresasPage: React.FC = () => {
 
       {/* Filters Bar */}
       <Card className="p-3.5">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_9rem_11rem]">
+          <div className="relative sm:col-span-2 lg:col-span-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
             <input
               type="text"
               aria-label="Buscar por Razão Social, CNPJ ou UF"
-              placeholder="Buscar por Razão Social, CNPJ ou UF..."
+              placeholder="Razão social, CNPJ ou UF"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-8 py-2 text-base sm:text-sm min-h-[40px] bg-slate-50/70 border border-slate-200/90 rounded-lg focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-600 transition-all text-slate-900 placeholder:text-slate-400"
+              className="w-full pl-9 pr-8 py-2 text-base sm:text-sm min-h-[40px] bg-slate-50/70 border border-slate-200/90 rounded-lg focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/15 focus:border-blue-600 transition-all text-slate-900 placeholder:text-slate-500"
             />
             {searchTerm && (
               <button
@@ -138,7 +154,7 @@ export const EmpresasPage: React.FC = () => {
             )}
           </div>
 
-          <div className="w-full sm:w-52">
+          <div className="w-full">
             <select
               aria-label="Filtrar por Estado (UF)"
               value={ufFilter}
@@ -148,29 +164,50 @@ export const EmpresasPage: React.FC = () => {
               <option value="">Todas as UFs</option>
               {UFS_BRASIL.map((uf) => (
                 <option key={uf} value={uf}>
-                  Estado: {uf}
+                  {uf}
                 </option>
               ))}
             </select>
           </div>
+          <select
+            className="min-h-10 cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700"
+            aria-label="Filtrar por situação"
+            value={status}
+            onChange={event => setStatus(event.target.value)}
+          >
+            <option value="">Todas as situações</option>
+            <option value="ativa">Ativas</option>
+            <option value="inativa">Inativas</option>
+          </select>
         </div>
       </Card>
+
+      {!isLoading && !error && (
+        <div className="flex items-center justify-between text-sm text-slate-600">
+          <span role="status" className="tabular-nums">
+            <strong className="text-slate-900">{visible.length}</strong>
+            {hasFilters && ` de ${empresas.length}`} {empresas.length === 1 ? 'empresa' : 'empresas'}
+          </span>
+          {hasFilters && visible.length > 0 && (
+            <button type="button" onClick={resetFilters} className="cursor-pointer py-1 font-semibold text-blue-700 hover:underline">
+              Limpar filtros
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Main Table Content */}
       {isLoading ? (
         <LoadingSpinner message="Carregando empresas cadastradas..." />
       ) : error ? (
         <ErrorAlert message={getErrorMessage(error)} />
-      ) : filteredEmpresas.length === 0 ? (
-        searchTerm || ufFilter ? (
+      ) : visible.length === 0 ? (
+        hasFilters ? (
           <EmptyState
             title="Nenhuma empresa encontrada"
             description="Nenhum resultado corresponde aos filtros informados. Tente ajustar o termo de busca."
             actionLabel="Limpar Filtros"
-            onAction={() => {
-              setSearchTerm('');
-              setUfFilter('');
-            }}
+            onAction={resetFilters}
           />
         ) : (
           <EmptyState
@@ -178,35 +215,38 @@ export const EmpresasPage: React.FC = () => {
             title="Nenhuma empresa cadastrada ainda"
             description="Cadastre as empresas atendidas pela contabilidade para vincular os perfis de cálculo e processar as notas fiscais."
             actionLabel="Cadastrar Primeira Empresa"
-            onAction={handleOpenCreateModal}
+            onAction={() => { changed.current = false; handleOpenCreateModal(); }}
           />
         )
       ) : (
         <div className="bg-white border border-slate-200/80 rounded-xl shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs divide-y divide-slate-100">
-              <thead className="bg-slate-50/70 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+          <div className="@container">
+            <table aria-label="Empresas" className="block w-full text-left text-xs @[850px]:table">
+              <thead className="hidden bg-slate-100 text-slate-700 @[850px]:table-header-group">
                 <tr>
-                  <th className="py-3.5 px-4">Razão Social</th>
-                  <th className="py-3.5 px-4 font-mono">CNPJ</th>
-                  <th className="py-3.5 px-4 font-mono">Inscrição Estadual</th>
-                  <th className="py-3.5 px-4 text-center">UF</th>
-                  <th className="py-3.5 px-4">Perfil de Regras</th>
-                  <th className="py-3.5 px-4">Termo de Acordo</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4">Cadastro</th>
-                  <th className="py-3.5 px-4 text-right">Ações</th>
+                  <th scope="col" className="p-4">Empresa</th>
+                  <th scope="col" className="p-3">Perfil fiscal</th>
+                  <th scope="col" className="p-3">Termo de acordo</th>
+                  <th scope="col" className="p-3 text-center">Situação</th>
+                  <th scope="col" className="p-4 text-right">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100/80">
-                {filteredEmpresas.map((empresa) => (
+              <tbody className="block divide-y divide-slate-200 @[850px]:table-row-group">
+                {visible.map((empresa) => (
                   <tr
                     key={empresa.id}
-                    className="hover:bg-slate-50/70 transition-colors group"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-4 hover:bg-slate-50 focus-within:bg-blue-50/40 @[850px]:table-row"
                   >
-                    <td className="py-3.5 px-4 font-semibold text-slate-900">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span>{empresa.razao_social}</span>
+                    <td className="col-span-2 min-w-0 @[850px]:w-[35%] @[850px]:p-4">
+                      <div className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{empresa.razao_social}</div>
+                      <div className="mt-1 flex flex-wrap gap-x-2 text-slate-700 tabular-nums">
+                        <span>{formatCNPJ(empresa.cnpj)}</span>
+                        <strong>{empresa.uf}</strong>
+                      </div>
+                      <div className="mt-1 text-slate-600 [overflow-wrap:anywhere]">
+                        IE {empresa.inscricao_estadual || 'não informada'} · Cadastro em {formatDate(empresa.criado_em)}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1 empty:hidden">
                         {empresa.optante_simples_nacional && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
                             Simples Nacional
@@ -230,29 +270,16 @@ export const EmpresasPage: React.FC = () => {
                         )}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-medium text-slate-600">
-                      {formatCNPJ(empresa.cnpj)}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-600">
-                      {empresa.inscricao_estadual ? (
-                        <span className="font-semibold text-slate-800">{empresa.inscricao_estadual}</span>
-                      ) : (
-                        <span className="text-slate-400 italic">Não informada</span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <span className="inline-block font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded text-[10px] border border-slate-200">
-                        {empresa.uf}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-700">
+                    <td className="col-start-1 row-start-2 min-w-0 [overflow-wrap:anywhere] @[850px]:w-1/5 @[850px]:p-3">
+                      <span className="block text-slate-600 @[850px]:hidden">Perfil fiscal</span>
                       <span className="text-blue-950 font-medium">
                         {getPerfilNome(empresa.perfil_regras_id)}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="col-span-2 row-start-3 @[850px]:p-3">
+                      <span className="block text-slate-600 @[850px]:hidden">Termo de acordo</span>
                       {empresa.termo_acordo ? (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] border border-emerald-200">
                             {formatPercent(empresa.termo_acordo.aliquota)}
                           </span>
@@ -264,8 +291,8 @@ export const EmpresasPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleOpenTermoModal(empresa)}
-                            className="p-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
-                            title="Editar termo de acordo"
+                            className="p-2 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
+                            title="Editar termo de acordo" aria-label={`Editar termo de acordo de ${empresa.razao_social}`}
                           >
                             <Edit2 className="w-3 h-3" />
                           </button>
@@ -273,9 +300,9 @@ export const EmpresasPage: React.FC = () => {
                             type="button"
                             disabled={!isAdmin}
                             onClick={() => requestRemoverTermo(empresa)}
-                            className={`p-1 rounded transition-colors ${
+                            className={`p-2 rounded transition-colors ${
                               isAdmin
-                                ? 'text-slate-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer'
+                                ? 'text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer'
                                 : 'text-slate-300 opacity-40 cursor-not-allowed'
                             }`}
                             title={isAdmin ? 'Remover termo de acordo' : 'Exclusão restrita a administradores'}
@@ -288,7 +315,8 @@ export const EmpresasPage: React.FC = () => {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="text-slate-400 hover:text-blue-700 text-[11px] h-6 px-1.5"
+                          aria-label={`Cadastrar termo de acordo de ${empresa.razao_social}`}
+                          className="text-blue-700 px-1.5"
                           onClick={() => handleOpenTermoModal(empresa)}
                           leftIcon={<Plus className="w-3 h-3" />}
                         >
@@ -296,7 +324,7 @@ export const EmpresasPage: React.FC = () => {
                         </Button>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="col-start-2 row-start-2 text-center @[850px]:p-3">
                       {empresa.ativo ? (
                         <Badge variant="success" size="sm" dot>
                           Ativa
@@ -307,26 +335,26 @@ export const EmpresasPage: React.FC = () => {
                         </Badge>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-500 text-[11px]">
-                      {formatDate(empresa.criado_em)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
+                    <td className="col-span-2 border-t border-slate-100 pt-2 @[850px]:border-0 @[850px]:p-4">
+                      <div className="flex items-center justify-between gap-3 @[850px]:justify-end">
+                        <Button
                           type="button"
-                          onClick={() => handleOpenEditModal(empresa)}
-                          className="p-1.5 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                          title="Editar empresa"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => { changed.current = false; handleOpenEditModal(empresa); }}
+                          aria-label={`Editar empresa ${empresa.razao_social}`}
+                          className="border-blue-200 text-blue-800 hover:bg-blue-50"
+                          leftIcon={<Edit2 className="size-4" />}
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
+                          Editar
+                        </Button>
                         <button
                           type="button"
                           disabled={!isAdmin}
                           onClick={() => requestDeleteEmpresa(empresa)}
-                          className={`p-1.5 rounded-lg transition-colors ${
+                          className={`p-2.5 rounded-lg transition-colors ${
                             isAdmin
-                              ? 'text-slate-400 hover:text-rose-700 hover:bg-rose-50 cursor-pointer'
+                              ? 'text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer'
                               : 'text-slate-300 opacity-40 cursor-not-allowed'
                           }`}
                           title={isAdmin ? 'Remover empresa' : 'Exclusão restrita a administradores'}
@@ -341,31 +369,38 @@ export const EmpresasPage: React.FC = () => {
               </tbody>
             </table>
           </div>
-          <div className="px-4 py-3 bg-slate-50/50 border-t border-slate-100 text-xs text-slate-500 flex justify-between items-center">
-            <span>
-              Total de <strong>{filteredEmpresas.length}</strong> empresa(s) listada(s)
-            </span>
-          </div>
         </div>
       )}
 
       {/* Modal de Cadastro / Edição */}
       <Modal
         isOpen={modalOpen}
-        onClose={handleCloseModal}
-        title={editingEmpresa ? 'Editar Empresa' : 'Cadastrar Nova Empresa'}
-        subtitle="Informe os dados cadastrais da empresa e vincule ao perfil fiscal compartilhado"
-        maxWidth="xl"
+        onClose={closeEditor}
+        title={editingEmpresa ? 'Editar empresa' : 'Nova empresa'}
+        subtitle={editingEmpresa ? formatCNPJ(editingEmpresa.cnpj) : 'Preencha o cadastro e selecione o perfil fiscal.'}
+        fiscalHeader={{ icon: <Building2 className="size-5" /> }}
+        maxWidth="2xl"
+        footer={
+          <>
+            {errorMessage && (
+              <div role="alert" className="mb-2">
+                <ErrorAlert title="Erro ao salvar empresa" message={errorMessage} onDismiss={() => setErrorMessage(null)} />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={closeEditor} disabled={isSaving}>Cancelar</Button>
+              <Button type="submit" form="empresa-form" isLoading={isSaving}>
+                {editingEmpresa ? 'Salvar alterações' : 'Cadastrar empresa'}
+              </Button>
+            </div>
+          </>
+        }
       >
-        {errorMessage && (
-          <ErrorAlert
-            title="Erro ao salvar empresa"
-            message={errorMessage}
-            onDismiss={() => setErrorMessage(null)}
-          />
-        )}
-
-        <form onSubmit={saveEmpresa} className="space-y-4">
+        <form id="empresa-form" onSubmit={saveEmpresa}
+          onChangeCapture={() => { changed.current = true; }}
+          className="space-y-4 rounded-lg bg-white p-3 sm:p-5 [&_input]:placeholder:text-slate-500"
+        >
+          <h4 className="font-semibold text-slate-900">Dados cadastrais</h4>
           <div>
             <Input
               label="Razão Social"
@@ -375,7 +410,7 @@ export const EmpresasPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-[1.3fr_1fr_0.6fr] gap-3">
             <div className="sm:col-span-1">
               <Input
                 label="CNPJ (14 dígitos)"
@@ -392,7 +427,7 @@ export const EmpresasPage: React.FC = () => {
 
             <div className="sm:col-span-1">
               <Input
-                label="Inscrição Estadual (I.E.)"
+                label="Inscrição estadual"
                 placeholder="Ex: 83592715"
                 {...register('inscricao_estadual')}
                 error={errors.inscricao_estadual?.message}
@@ -409,34 +444,49 @@ export const EmpresasPage: React.FC = () => {
             </div>
           </div>
 
-          <div>
-            <Select
-              label="Perfil de Regras Fiscais Vinculado"
-              placeholder="Selecione um perfil..."
-              options={perfis.map((p) => ({
-                value: p.id,
-                label: `${p.nome} ${p.descricao ? `(${p.descricao})` : ''}`,
-              }))}
-              {...register('perfil_regras_id', { valueAsNumber: true })}
-              error={errors.perfil_regras_id?.message}
-              helperText="O perfil define as alíquotas padrão por estado e as exceções por NCM compartilhadas."
+          <div className="pt-2 flex items-center gap-2.5">
+            <input
+              type="checkbox"
+              id="ativo"
+              className="rounded-md border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
+              {...register('ativo')}
             />
+            <label htmlFor="ativo" className="text-xs text-slate-700 font-medium cursor-pointer select-none">
+              Empresa ativa para geração de planilhas
+            </label>
           </div>
 
-          <div>
-            <Select
-              label="Atividade"
-              options={[
-                { value: 'comercio', label: 'Comércio' },
-                { value: 'industria', label: 'Indústria' },
-              ]}
-              {...register('atividade')}
-              error={errors.atividade?.message}
-              helperText="Indústria não recolhe Antecipação Parcial nem Tributária: gera apenas a DIFAL de uso/consumo e ativo imobilizado."
-            />
-          </div>
+          <h4 className="border-t border-slate-200 pt-5 font-semibold text-slate-900">Configuração fiscal</h4>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <Select
+                label="Perfil de regras"
+                placeholder="Selecione um perfil..."
+                options={perfis.map((p) => ({
+                  value: p.id,
+                  label: `${p.nome} ${p.descricao ? `(${p.descricao})` : ''}`,
+                }))}
+                {...register('perfil_regras_id', { valueAsNumber: true })}
+                error={errors.perfil_regras_id?.message}
+                helperText="Define as alíquotas por estado e as exceções por NCM."
+              />
+            </div>
 
-          <div className="p-3 bg-amber-50/70 border border-amber-200/90 rounded-lg space-y-1">
+            <div>
+              <Select
+                label="Atividade"
+                options={[
+                  { value: 'comercio', label: 'Comércio' },
+                  { value: 'industria', label: 'Indústria' },
+                ]}
+                {...register('atividade')}
+                error={errors.atividade?.message}
+                helperText="Para indústria, o sistema gera apenas DIFAL de uso e consumo e ativo imobilizado."
+              />
+            </div>
+
+          </div>
+          <div className="space-y-1">
             <div className="flex items-center gap-2.5">
               <input
                 type="checkbox"
@@ -446,29 +496,30 @@ export const EmpresasPage: React.FC = () => {
               />
               <label
                 htmlFor="optante_simples_nacional"
-                className="text-xs text-amber-950 font-bold cursor-pointer select-none"
+                className="text-xs text-slate-900 font-bold cursor-pointer select-none"
               >
                 Optante pelo Simples Nacional
               </label>
             </div>
-            <p className="text-[11px] text-amber-800/90 pl-6.5">
+            <p className="text-xs text-slate-600 pl-6.5">
               Aplica automaticamente o desconto legal de 20% no valor devido de Antecipação Parcial e utiliza os modelos oficiais do Simples Nacional (RP-154 / RP-156).
             </p>
           </div>
 
-          <div className="p-3 bg-blue-50/60 border border-blue-200/80 rounded-lg">
+          <div className="pt-1">
             <Input
-              label="A.ORI fixa na Antecipação Parcial (%)"
-              placeholder="Vazio: usa a alíquota do XML"
+              label="Alíquota de origem fixa na Antecipação Parcial (%)"
+              placeholder="Ex.: 12"
               inputMode="decimal"
               {...register('a_ori_fixa_parcial')}
               error={errors.a_ori_fixa_parcial?.message}
-              helperText="Acordo com a SEFAZ. Substitui a alíquota de origem do XML em todas as planilhas de Antecipação Parcial. Informe em percentual, ex: 12."
+              helperText="Preencha apenas se houver acordo com a SEFAZ. Deixe em branco para usar a alíquota do XML."
             />
           </div>
 
+          <h4 className="border-t border-slate-200 pt-5 font-semibold text-slate-900">Regras específicas da empresa</h4>
           <details className="rounded-lg border border-slate-200 p-3">
-            <summary className="cursor-pointer font-semibold text-sm text-slate-800">
+            <summary className="cursor-pointer font-semibold text-sm text-blue-900">
               Benefícios fiscais — bebidas alcoólicas
             </summary>
             <div className="mt-3 space-y-3">
@@ -500,13 +551,16 @@ export const EmpresasPage: React.FC = () => {
           </details>
 
           <details className="rounded-lg border border-slate-200 p-3">
-            <summary className="cursor-pointer font-semibold text-sm text-slate-800">
+            <summary className="cursor-pointer font-semibold text-sm text-blue-900">
               Fornecedores de uso e consumo ({fornecedoresUsoConsumo.length})
             </summary>
             <p className="mt-2 text-xs text-slate-500">CNPJs exclusivos desta empresa. Direcionam para DIFAL os itens de NF-e interestadual que correspondem aos NCMs cadastrados (ou todos, se não houver filtro).</p>
-            <div className="mt-3 space-y-3">
+            <div className="mt-3 space-y-3" onClickCapture={event => {
+              if (event.target instanceof Element && event.target.closest('button')) changed.current = true;
+            }}>
               {fornecedoresUsoConsumo.map((item, index) => (
-                <div key={index} className="rounded-lg border border-slate-200 p-3 space-y-2">
+                <div key={index} className="border-t border-slate-200 pt-3 space-y-2">
+                  <h5 className="text-sm font-semibold">Fornecedor {index + 1}</h5>
                   <Input label="CNPJ do fornecedor" value={maskCNPJ(item.cnpj)} maxLength={18}
                     onChange={e => setFornecedoresUsoConsumo(prev => prev.map((v, i) => i === index ? { ...v, cnpj: e.target.value.replace(/\D/g, '').slice(0, 14) } : v))} />
                   <Input label="Nome (opcional)" value={item.nome} maxLength={255}
@@ -523,7 +577,7 @@ export const EmpresasPage: React.FC = () => {
                     <p className="text-sm font-semibold">NCMs de uso e consumo ({item.ncms?.length ?? 0})</p>
                     <p className="text-xs text-slate-600">4 dígitos = prefixo; 8 dígitos = código exato. Sem NCM, todos os itens do fornecedor são elegíveis.</p>
                     {(item.ncms ?? []).map((entry, ncmIndex) => (
-                      <div key={ncmIndex} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+                      <div key={ncmIndex} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end">
                         <Input label="NCM (4 ou 8 dígitos)" value={entry.ncm} maxLength={8} inputMode="numeric"
                           onChange={e => setFornecedoresUsoConsumo(prev => prev.map((v, i) => i === index ? { ...v, ncms: (v.ncms ?? []).map((n, j) => j === ncmIndex ? { ...n, ncm: e.target.value.replace(/\D/g, '').slice(0, 8) } : n) } : v))} />
                         <Input label="Descrição (opcional)" value={entry.descricao ?? ''} maxLength={255}
@@ -546,31 +600,22 @@ export const EmpresasPage: React.FC = () => {
             </div>
           </details>
 
-          <div className="pt-2 flex items-center gap-2.5">
-            <input
-              type="checkbox"
-              id="ativo"
-              className="rounded-md border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4 cursor-pointer"
-              {...register('ativo')}
-            />
-            <label htmlFor="ativo" className="text-xs text-slate-700 font-medium cursor-pointer select-none">
-              Empresa ativa para geração de planilhas
-            </label>
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
-            <Button type="button" variant="outline" onClick={handleCloseModal}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              isLoading={isSaving}
-            >
-              {editingEmpresa ? 'Salvar Alterações' : 'Cadastrar Empresa'}
-            </Button>
-          </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={discardOpen}
+        title="Descartar alterações?"
+        message="Os dados alterados nesta empresa serão perdidos."
+        confirmLabel="Descartar alterações"
+        cancelLabel="Continuar editando"
+        variant="danger"
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={() => {
+          setDiscardOpen(false);
+          handleCloseModal();
+        }}
+      />
 
       {/* Modal de Termo de Acordo */}
       <Modal
